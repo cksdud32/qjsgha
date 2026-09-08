@@ -2,6 +2,7 @@ import nacl from 'tweetnacl';
 import { SONG_TYPE_ORDER, titleSortKey, sortSongs, determineSongType } from '../lib/songUtils.js';
 import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
+import { linkifyAnnouncement } from '../lib/announcementLinks.js';
 
 // 봇 관리자(공지/노래방 번호추가/노래방 등록 버튼 승인·기각 권한)의 Discord 사용자 ID.
 // Vercel 환경변수에 따옴표나 앞뒤 공백이 섞여 들어가는 실수가 흔하므로 여기서 정리한다.
@@ -60,7 +61,9 @@ export default async function handler(request, response) {
 
   if (interaction.type === 5) {
     if (interaction.data.custom_id === 'announcement_modal') {
-      const content = interaction.data.components[0].components[0].value;
+      const rawContent = interaction.data.components[0].components[0].value;
+      // "제목(https://주소)" 를 클릭 가능한 [제목](주소) 링크로 변환. 맨 URL 은 Discord 가 자동 링크한다.
+      const content = linkifyAnnouncement(rawContent);
       const botToken = process.env.DISCORD_BOT_TOKEN;
       const userId = interaction.member?.user?.id ?? interaction.user?.id;
 
@@ -163,7 +166,7 @@ export default async function handler(request, response) {
               custom_id: 'announcement_content',
               label: '공지 내용',
               style: 2,
-              placeholder: '전송할 공지 내용을 입력하세요',
+              placeholder: '공지 내용을 입력하세요. 예) 자세히 보기(https://example.com) → 클릭 가능한 링크로 변환',
               required: true,
               min_length: 1,
               max_length: 2000
