@@ -60,6 +60,21 @@
                             <span>관리자 패널</span>
                             <a href="ins-admin.html" class="theme-toggle-btn" style="text-decoration: none; text-align: center;">패널 진입</a>
                         </div>
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
+                            <span>가사 글자 크기</span>
+                            <span class="lyrics-size-ctl">
+                                <button type="button" class="lyrics-size-btn" data-lyrics-size="dec" aria-label="가사 글자 작게">A&minus;</button>
+                                <span class="lyrics-size-value" id="lyricsSizeValueSettings" aria-live="polite">100%</span>
+                                <button type="button" class="lyrics-size-btn" data-lyrics-size="inc" aria-label="가사 글자 크게">A&plus;</button>
+                                <button type="button" class="lyrics-size-btn lyrics-size-reset" data-lyrics-size="reset">기본</button>
+                            </span>
+                        </div>
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 20px;">
+                            <span>가사 팝업에 크기 조절 버튼 표시</span>
+                            <button type="button" class="theme-toggle-btn" id="lyricsCtlToggle">표시 안 함</button>
+                        </div>
                     </div>
 
                     <br>
@@ -108,6 +123,12 @@
                 <div class="modal-content">
 
                     <div class="close-wrapper">
+                        <span class="lyrics-size-ctl" id="lyricsSizeCtlPopup" hidden>
+                            <button type="button" class="lyrics-size-btn" data-lyrics-size="dec" aria-label="가사 글자 작게">A&minus;</button>
+                            <span class="lyrics-size-value" id="lyricsSizeValuePopup" aria-live="polite">100%</span>
+                            <button type="button" class="lyrics-size-btn" data-lyrics-size="inc" aria-label="가사 글자 크게">A&plus;</button>
+                            <button type="button" class="lyrics-size-btn lyrics-size-reset" data-lyrics-size="reset">기본</button>
+                        </span>
                         <button id="closeBtn" class="close-btn">닫기</button>
                     </div>
 
@@ -144,6 +165,7 @@
     </div>
     <div id="footer"></div>
     <script src="../loadHeaderFooter.js"></script>
+    <script src="../js/lyricsFontScale.js"></script>
     <script src="../js/ins.js"></script>
     <script src="../Common/Common.js"></script>
 </body>

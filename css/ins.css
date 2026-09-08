@@ -329,23 +329,66 @@ li p {
 /* Lyrics Modal Specific */
 .lyrics-box { margin-top: 10px; line-height: 1.7; font-size: 1.05rem; color: var(--text-muted); }
 .modal-title { font-weight: 800; margin-bottom: 20px; font-size: 1.6rem; border-bottom: 2px solid var(--border); padding-bottom: 15px; color: var(--text-main); }
-#modalLyrics { white-space: pre-line; }
+/* 가사 본문에만 크기 배율 적용(제목·닫기·목록은 영향 없음). 기본 1 = 기존 1.05rem 그대로. */
+#modalLyrics { white-space: pre-line; font-size: calc(1.05rem * var(--lyrics-font-scale, 1)); }
 
 .close-wrapper {
-    text-align: right;
-    margin-bottom: -10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     position: sticky;
     top: 0px;
-    text-align: right;
     z-index: 10;
     margin-bottom: 0;
+    /* 스티키로 가사 위에 겹칠 때 글자가 비쳐 보이지 않도록 */
+    background: var(--card-bg);
+    padding: 4px 0 8px;
 }
 .close-btn {
+    margin-left: auto; /* 크기 조절 버튼 유무와 상관없이 닫기는 항상 오른쪽 끝 */
     background: var(--background); border: 1px solid var(--border);
-    padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;
+    padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;
     transition: all 0.2s; color: var(--text-main); font-family: inherit; font-size: 0.95rem;
 }
 .close-btn:hover { background: var(--border); }
+
+/* 가사 글자 크기 조절 컨트롤 (설정 탭 · 가사 팝업 공용) */
+.lyrics-size-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.lyrics-size-ctl[hidden] { display: none; }
+.lyrics-size-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--background);
+    color: var(--text-main);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.lyrics-size-btn:hover { background: var(--border); }
+.lyrics-size-btn:active { transform: translateY(1px); }
+.lyrics-size-btn.lyrics-size-reset {
+    font-size: 0.85rem;
+    font-weight: 600;
+    min-width: 48px;
+}
+.lyrics-size-value {
+    min-width: 3.2em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text-main);
+}
 
 /* Float button */
 .open-popup3 {
