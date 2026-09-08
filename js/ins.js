@@ -213,12 +213,18 @@ let lyricsData = {};
  * 가사 영역(.modal-content)의 touchmove 는 건드리지 않아 가사 스크롤은 그대로 동작한다. */
 let bgScrollLocked = false;
 let savedScrollY = 0;
+// 잠금 시 건드리는 body 인라인 스타일. 열기 전 값을 저장했다가 그대로 복원해
+// 다른 기능이 걸어둔 인라인 스타일까지 지우지 않는다.
+const BG_LOCK_PROPS = ['position', 'top', 'left', 'right', 'width', 'overflow', 'paddingRight'];
+let savedBodyStyle = null;
 
 function lockBackgroundScroll() {
     if (bgScrollLocked) return;
     savedScrollY = window.scrollY || window.pageYOffset || 0;
     const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     const body = document.body;
+    savedBodyStyle = {};
+    BG_LOCK_PROPS.forEach(p => { savedBodyStyle[p] = body.style[p]; });
     body.style.position = 'fixed';
     body.style.top = `-${savedScrollY}px`;
     body.style.left = '0';
@@ -232,24 +238,30 @@ function lockBackgroundScroll() {
 function unlockBackgroundScroll() {
     if (!bgScrollLocked) return;
     const body = document.body;
-    body.style.position = '';
-    body.style.top = '';
-    body.style.left = '';
-    body.style.right = '';
-    body.style.width = '';
-    body.style.overflow = '';
-    body.style.paddingRight = '';
+    if (savedBodyStyle) {
+        BG_LOCK_PROPS.forEach(p => { body.style[p] = savedBodyStyle[p]; });
+        savedBodyStyle = null;
+    }
     bgScrollLocked = false;
     window.scrollTo(0, savedScrollY);
 }
 
 function openLyricsModal(title, content) {
+    const modal = document.getElementById('lyricsModal');
     document.getElementById('modalTitle').innerText = title;
     document.getElementById('modalLyrics').innerText = content;
-    document.getElementById('lyricsModal').style.display = 'block';
-    const mc = document.querySelector('#lyricsModal .modal-content');
-    if (mc) mc.scrollTop = 0;
+    modal.style.display = 'block';
     lockBackgroundScroll();
+
+    // 실제로 스크롤되는 요소는 .modal-content (max-height:85vh; overflow-y:auto).
+    // display:none 은 브라우저마다 스크롤 위치를 남겨두므로 표시·렌더링 후 직접 맨 위로.
+    // 같은 곡을 다시 열든 다른 곡을 열든 항상 맨 위에서 시작.
+    const mc = modal.querySelector('.modal-content');
+    if (mc) {
+        mc.scrollTop = 0;
+        // iOS Safari 는 display 전환 직후 동기 scrollTop 이 무시될 수 있어 다음 프레임에 재적용.
+        requestAnimationFrame(() => { mc.scrollTop = 0; });
+    }
 }
 
 function closeLyricsModal() {
