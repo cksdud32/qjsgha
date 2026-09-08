@@ -1,5 +1,6 @@
 import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
+import { isAuthorizedCron } from '../lib/cronAuth.js';
 
 async function handleConcert(botToken) {
   const now = new Date();
@@ -174,8 +175,10 @@ async function handleKaraoke(botToken) {
 }
 
 export default async function handler(request, response) {
-  const authHeader = request.headers['authorization'];
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
+    if (!process.env.CRON_SECRET) {
+      console.error('[discord-notify] CRON_SECRET 미설정 — 모든 요청을 거부합니다.');
+    }
     return response.status(401).send('Unauthorized');
   }
 
