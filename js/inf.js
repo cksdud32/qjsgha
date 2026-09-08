@@ -270,6 +270,80 @@ function extractUrl(text) {
   return m ? m[0] : null;
 }
 
+// ── 안전 렌더 유틸 ────────────────────────────────
+// DB 값(관리자 입력)은 전부 텍스트 노드로 넣고, URL 은 속성에 대입하기 전에
+// 프로토콜을 검증한다. a.href 대입만으로는 javascript:/data: 링크를 막지 못한다.
+
+// http(s) URL 만 통과. 그 외(javascript:, data:, vbscript:, 상대경로 등)는 null.
+function safeHttpUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
+}
+
+// 장소 지도 iframe 에 허용할 호스트. 관리자 입력 폼 기준 공급자는 "네이버 지도"이며,
+// 과거 데이터 호환을 위해 국내에서 흔한 지도 임베드 호스트도 함께 허용한다.
+// (iframe 은 https 만, 그리고 아래 호스트(또는 그 하위 도메인)만 허용)
+const MAP_EMBED_HOSTS = ['naver.com', 'naver.me', 'google.com', 'google.co.kr', 'kakao.com', 'daum.net'];
+
+function safeMapEmbedUrl(raw) {
+  const href = safeHttpUrl(raw);
+  if (!href) return null;
+  let u;
+  try { u = new URL(href); } catch { return null; }
+  if (u.protocol !== 'https:') return null;
+  const host = u.hostname.toLowerCase();
+  const ok = MAP_EMBED_HOSTS.some(h => host === h || host.endsWith('.' + h));
+  return ok ? u.href : null;
+}
+
+// text 를 링크로. URL 이 http(s) 가 아니면 링크 대신 텍스트(span)로 돌려준다.
+function makeLink(url, text, opts) {
+  const options = opts || {};
+  const safe = safeHttpUrl(url);
+  if (!safe) {
+    const span = document.createElement('span');
+    span.textContent = text;
+    return span;
+  }
+  const a = document.createElement('a');
+  a.href = safe;
+  a.textContent = text;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  if (options.className) a.className = options.className;
+  return a;
+}
+
+// 코드 내 상수 라벨(일부에 <br> 포함)을 innerHTML 없이 넣는다.
+function appendLabel(el, label) {
+  String(label).split(/<br\s*\/?>/i).forEach((part, i) => {
+    if (i > 0) el.appendChild(document.createElement('br'));
+    el.appendChild(document.createTextNode(part));
+  });
+}
+
+// "· 줄1\n줄2" 형태의 공지 본문: 줄바꿈 유지, [라벨](http(s)URL) 및 맨 http(s) URL 만 안전한 <a> 로.
+function appendNoticeContent(parent, rawText) {
+  const lines = String(rawText || '').split('\n');
+  lines.forEach((line, li) => {
+    if (li > 0) parent.appendChild(document.createElement('br'));
+    const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<]+)/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      if (m.index > last) parent.appendChild(document.createTextNode(line.slice(last, m.index)));
+      if (m[1] !== undefined) parent.appendChild(makeLink(m[2], m[1], { className: 'fldzm' }));
+      else parent.appendChild(makeLink(m[3], m[3], { className: 'fldzm' }));
+      last = m.index + m[0].length;
+    }
+    if (last < line.length) parent.appendChild(document.createTextNode(line.slice(last)));
+  });
+}
+
 function buildConcertTable(concerts) {
   const headRow = document.getElementById('concert-head-row');
   const tbody = document.getElementById('concert-tbody');
@@ -293,13 +367,14 @@ function buildConcertTable(concerts) {
     {
       label: '티켓 인포',
       mergeKey: (c) => c.ticketing_info || '',
-      html: (c) => {
-        const url = extractUrl(c.ticketing_info);
+      nodes: (c) => {
+        const raw = c.ticketing_info || '';
+        const url = extractUrl(raw);
         if (url) {
-          const label = (c.ticketing_info || '').replace(/\s*\(https?:\/\/[^\s)]+\)/, '').trim();
-          return `<a href="${url}" class="fldzm" target="_blank" rel="noopener noreferrer">${label || '바로가기'}</a>`;
+          const label = raw.replace(/\s*\(https?:\/\/[^\s)]+\)/, '').trim() || '바로가기';
+          return [makeLink(url, label, { className: 'fldzm' })];
         }
-        return c.ticketing_info || '정보 없음';
+        return [document.createTextNode(raw || '정보 없음')];
       }
     },
     {
@@ -340,13 +415,29 @@ function buildConcertTable(concerts) {
     {
       label: '장소',
       mergeKey: (c) => c.location_url || '',
-      html: (c) => {
-        if (!c.location_url) return '정보 없음';
-        return `<div class="map-wrap" id="map-area-${c.id}">
-          <iframe src="${c.location_url}" style="padding-bottom:10px;"></iframe>
-        </div>
-        <a href="${c.location_url}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:blue;">
-          길찾기 / 상세 위치 보기</a>`;
+      nodes: (c) => {
+        if (!c.location_url) return [document.createTextNode('정보 없음')];
+        const out = [];
+        const embed = safeMapEmbedUrl(c.location_url);
+        if (embed) {
+          const wrap = document.createElement('div');
+          wrap.className = 'map-wrap';
+          wrap.id = 'map-area-' + c.id;
+          const iframe = document.createElement('iframe');
+          iframe.src = embed;
+          iframe.style.paddingBottom = '10px';
+          iframe.setAttribute('loading', 'lazy');
+          iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
+          wrap.appendChild(iframe);
+          out.push(wrap);
+        }
+        const link = makeLink(c.location_url, '길찾기 / 상세 위치 보기');
+        if (link.tagName === 'A') {
+          link.style.textDecoration = 'underline';
+          link.style.color = 'blue';
+        }
+        out.push(link);
+        return out;
       },
       tdStyle: (c) => c.location_url ? 'padding:0;padding-bottom:10px;' : ''
     },
@@ -357,28 +448,42 @@ function buildConcertTable(concerts) {
     },
     {
       label: '셋리스트 보기',
-      html: (c, idx) => {
+      nodes: (c, idx) => {
         if (!c.setlist_url) {
-          return idx === 0
-            ? `<span class="Live-Setlist"><a href="#">셋리스트 보기</a></span>`
-            : '정보 없음';
+          if (idx !== 0) return [document.createTextNode('정보 없음')];
+          const span = document.createElement('span');
+          span.className = 'Live-Setlist';
+          const a = document.createElement('a');
+          a.href = '#';
+          a.textContent = '셋리스트 보기';
+          span.appendChild(a);
+          return [span];
         }
-        return `<a href="${c.setlist_url}" class="fldzm" target="_blank" rel="noopener noreferrer">셋리스트 보기</a>`;
+        return [makeLink(c.setlist_url, '셋리스트 보기', { className: 'fldzm' })];
       }
     },
     {
       label: '추가 정보 보기',
-      html: (c) => {
-        if (!c.extra_info_url) return '정보 없음';
-        return `<a href="${c.extra_info_url}" class="fldzm" target="_blank" rel="noopener noreferrer">체리 숲 바로가기</a>`;
+      nodes: (c) => {
+        if (!c.extra_info_url) return [document.createTextNode('정보 없음')];
+        return [makeLink(c.extra_info_url, '체리 숲 바로가기', { className: 'fldzm' })];
       }
     }
   ];
 
+  function fillCellFor(def, td, c, idx) {
+    if (typeof def.nodes === 'function') {
+      const ns = def.nodes(c, idx);
+      (Array.isArray(ns) ? ns : [ns]).forEach(n => td.appendChild(n));
+    } else {
+      td.textContent = def.cell(c, idx);
+    }
+  }
+
   rowDefs.forEach(def => {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
-    th.innerHTML = def.label;
+    appendLabel(th, def.label);
     tr.appendChild(th);
 
     if (def.mergeKey) {
@@ -390,8 +495,7 @@ function buildConcertTable(concerts) {
         const td = document.createElement('td');
         if (span > 1) td.colSpan = span;
         if (def.tdStyle) td.setAttribute('style', def.tdStyle(concerts[i]));
-        if (def.html) td.innerHTML = def.html(concerts[i], i);
-        else td.textContent = def.cell(concerts[i], i);
+        fillCellFor(def, td, concerts[i], i);
         tr.appendChild(td);
         i += span;
       }
@@ -399,8 +503,7 @@ function buildConcertTable(concerts) {
       concerts.forEach((c, idx) => {
         const td = document.createElement('td');
         if (def.tdStyle) td.setAttribute('style', def.tdStyle(c));
-        if (def.html) td.innerHTML = def.html(c, idx);
-        else td.textContent = def.cell(c, idx);
+        fillCellFor(def, td, c, idx);
         tr.appendChild(td);
       });
     }
@@ -477,13 +580,20 @@ function buildGoodsTable(goods, config) {
     const g = goodsMap[name] && goodsMap[name][ref];
     if (!g) {
       td.textContent = '×';
-    } else {
-      const parts = [];
-      if (g.price !== null && g.price !== undefined) parts.push(g.price.toLocaleString() + '원');
-      if (g.quantity_info) parts.push(g.quantity_info);
-      if (g.detail) parts.push(g.detail);
-      td.innerHTML = parts.length ? parts.join('<br>') : '정보 없음';
+      return td;
     }
+    const parts = [];
+    if (g.price !== null && g.price !== undefined) parts.push(g.price.toLocaleString() + '원');
+    if (g.quantity_info) parts.push(String(g.quantity_info));
+    if (g.detail) parts.push(String(g.detail));
+    if (!parts.length) {
+      td.textContent = '정보 없음';
+      return td;
+    }
+    parts.forEach((p, i) => {
+      if (i > 0) td.appendChild(document.createElement('br'));
+      td.appendChild(document.createTextNode(p));
+    });
     return td;
   }
 
@@ -511,7 +621,11 @@ function buildGoodsTable(goods, config) {
       headerTr.dataset.group = item.group;
       const headerTd = document.createElement('td');
       headerTd.colSpan = 1 + refs.length;
-      headerTd.innerHTML = `<span class="arrow">▼</span> 전체 ${item.group} 보기`;
+      const arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = '▼';
+      headerTd.appendChild(arrow);
+      headerTd.appendChild(document.createTextNode(' 전체 ' + item.group + ' 보기'));
       headerTr.appendChild(headerTd);
       tbody.appendChild(headerTr);
 
@@ -523,7 +637,12 @@ function buildGoodsTable(goods, config) {
   // 합계 행
   const totalTr = document.createElement('tr');
   const totalTd0 = document.createElement('td');
-  totalTd0.innerHTML = '전체 가격<br><div style="font-size:13px;">(도안당 1개 기준)</div>';
+  totalTd0.appendChild(document.createTextNode('전체 가격'));
+  totalTd0.appendChild(document.createElement('br'));
+  const totalSub = document.createElement('div');
+  totalSub.style.fontSize = '13px';
+  totalSub.textContent = '(도안당 1개 기준)';
+  totalTd0.appendChild(totalSub);
   totalTr.appendChild(totalTd0);
   refs.forEach(ref => {
     const td = document.createElement('td');
@@ -575,22 +694,23 @@ function buildGoodsTable(goods, config) {
 function buildWaitingGroup(groups) {
   const el = document.getElementById('waiting-group-list');
   if (!el) return;
-  if (!groups || !groups.length) { el.innerHTML = ''; return; }
-  let html = '';
+  el.textContent = '';
+  if (!groups || !groups.length) return;
   groups.forEach(g => {
-    html += `<b>${g.group_name}</b><br>`;
-    if (g.wait_start)  html += `입장 전 대기(줄서기): ${g.wait_start}<br>`;
-    if (g.entry_start) html += `입장 시작: ${g.entry_start}<br>`;
-    html += '<br>';
+    const b = document.createElement('b');
+    b.textContent = g.group_name || '';
+    el.appendChild(b);
+    el.appendChild(document.createElement('br'));
+    if (g.wait_start) {
+      el.appendChild(document.createTextNode('입장 전 대기(줄서기): ' + g.wait_start));
+      el.appendChild(document.createElement('br'));
+    }
+    if (g.entry_start) {
+      el.appendChild(document.createTextNode('입장 시작: ' + g.entry_start));
+      el.appendChild(document.createElement('br'));
+    }
+    el.appendChild(document.createElement('br'));
   });
-  el.innerHTML = html;
-}
-
-function parseLinks(text) {
-  return text
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
-      '<a href="$2" class="fldzm" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/\n/g, '<br>');
 }
 
 function buildNotices(notices) {
@@ -615,19 +735,28 @@ function buildNotices(notices) {
     const el = document.getElementById(cfg.id);
     if (!el) return;
 
-    let html = `<h3>${cfg.title}</h3><p>`;
+    el.textContent = '';
+    const h3 = document.createElement('h3');
+    h3.textContent = cfg.title;
+    el.appendChild(h3);
+
+    const p = document.createElement('p');
     items.forEach(item => {
-      html += `• ${parseLinks(item.content)}<br><br>`;
+      p.appendChild(document.createTextNode('• '));
+      appendNoticeContent(p, item.content);
+      p.appendChild(document.createElement('br'));
+      p.appendChild(document.createElement('br'));
     });
 
     if (!cfg.hideSource) {
       const sources = [...new Set(items.map(i => i.source).filter(Boolean))];
       if (sources.length) {
-        html += `<strong>본 내용은 ${sources.join(', ')}을(를) 기준으로 작성되었습니다.</strong>`;
+        const strong = document.createElement('strong');
+        strong.textContent = `본 내용은 ${sources.join(', ')}을(를) 기준으로 작성되었습니다.`;
+        p.appendChild(strong);
       }
     }
-    html += '</p>';
-    el.innerHTML = html;
+    el.appendChild(p);
   });
 }
 
@@ -776,11 +905,24 @@ async function loadInfData() {
 
     const linkArea = document.getElementById('goods-link-area');
     if (linkArea && data.config) {
-      const url   = data.config.goods_link_url;
+      const url = safeHttpUrl(data.config.goods_link_url);
       const label = data.config.goods_link_label;
       if (url && label) {
-        linkArea.innerHTML = `<p>이미지 및 자세한 내용은 아래 링크 클릭<br>
-          <a href="${url}" class="link-as" target="_blank" rel="noopener noreferrer">${label}<br>${url}</a></p><br>`;
+        linkArea.textContent = '';
+        const p = document.createElement('p');
+        p.appendChild(document.createTextNode('이미지 및 자세한 내용은 아래 링크 클릭'));
+        p.appendChild(document.createElement('br'));
+        const a = document.createElement('a');
+        a.className = 'link-as';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.href = url;
+        a.appendChild(document.createTextNode(label));
+        a.appendChild(document.createElement('br'));
+        a.appendChild(document.createTextNode(url));
+        p.appendChild(a);
+        linkArea.appendChild(p);
+        linkArea.appendChild(document.createElement('br'));
       }
     }
 
