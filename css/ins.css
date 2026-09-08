@@ -307,6 +307,9 @@ li p {
     border-radius: var(--radius);
     box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
     overflow-y: auto;
+    /* 가사 맨 위·맨 아래에서 계속 스와이프해도 배경으로 스크롤이 전달되지 않도록 */
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
 }
 .modal-content{ position: relative; }
 

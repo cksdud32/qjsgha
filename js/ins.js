@@ -207,13 +207,62 @@ function scrollToNum() {
 
 let lyricsData = {};
 
+/* ── 가사 창이 열려 있는 동안 배경(노래방 목록/페이지) 스크롤 잠금 ──
+ * iOS Safari 는 body { overflow:hidden } 만으로는 터치 스크롤을 막지 못하므로
+ * position:fixed 로 실제로 고정하고, 닫을 때 원래 스크롤 위치를 복원한다.
+ * 가사 영역(.modal-content)의 touchmove 는 건드리지 않아 가사 스크롤은 그대로 동작한다. */
+let bgScrollLocked = false;
+let savedScrollY = 0;
+
+function lockBackgroundScroll() {
+    if (bgScrollLocked) return;
+    savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const body = document.body;
+    body.style.position = 'fixed';
+    body.style.top = `-${savedScrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+    bgScrollLocked = true;
+}
+
+function unlockBackgroundScroll() {
+    if (!bgScrollLocked) return;
+    const body = document.body;
+    body.style.position = '';
+    body.style.top = '';
+    body.style.left = '';
+    body.style.right = '';
+    body.style.width = '';
+    body.style.overflow = '';
+    body.style.paddingRight = '';
+    bgScrollLocked = false;
+    window.scrollTo(0, savedScrollY);
+}
+
+function openLyricsModal(title, content) {
+    document.getElementById('modalTitle').innerText = title;
+    document.getElementById('modalLyrics').innerText = content;
+    document.getElementById('lyricsModal').style.display = 'block';
+    const mc = document.querySelector('#lyricsModal .modal-content');
+    if (mc) mc.scrollTop = 0;
+    lockBackgroundScroll();
+}
+
+function closeLyricsModal() {
+    document.getElementById('lyricsModal').style.display = 'none';
+    unlockBackgroundScroll();
+}
+
 function initLyricsButtons() {
     document.querySelectorAll('.lyrics-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const content = lyricsData[btn.dataset.number] || '가사가 등록되지 않았습니다.';
-            document.getElementById('modalTitle').innerText = btn.closest('li').querySelector('p').innerText;
-            document.getElementById('modalLyrics').innerText = content;
-            document.getElementById('lyricsModal').style.display = 'block';
+            const title = btn.closest('li').querySelector('p').innerText;
+            openLyricsModal(title, content);
         });
     });
 }
@@ -244,7 +293,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    document.getElementById('closeBtn').addEventListener('click', () => {
-        document.getElementById('lyricsModal').style.display = 'none';
+    document.getElementById('closeBtn').addEventListener('click', closeLyricsModal);
+
+    // 딤 처리된 바깥 영역을 눌러 닫기 (가사 영역 클릭/드래그는 제외)
+    document.getElementById('lyricsModal').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeLyricsModal();
     });
 });
