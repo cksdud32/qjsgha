@@ -15,29 +15,29 @@ const win = {};
 new Function('window', src)(win);
 const LFS = win.LyricsFontScale;
 
-test('상수: 80~160%, 10%p 간격, 기본 100%', () => {
+test('상수: 80~200%, 10%p 간격, 기본 100%', () => {
   assert.deepEqual(
     { MIN: LFS.MIN, MAX: LFS.MAX, STEP: LFS.STEP, DEFAULT: LFS.DEFAULT },
-    { MIN: 80, MAX: 160, STEP: 10, DEFAULT: 100 },
+    { MIN: 80, MAX: 200, STEP: 10, DEFAULT: 100 },
   );
 });
 
 test('clamp: 범위를 벗어나면 최소/최대로', () => {
   assert.equal(LFS.clamp(50), 80);
-  assert.equal(LFS.clamp(200), 160);
+  assert.equal(LFS.clamp(250), 200);
   assert.equal(LFS.clamp(120), 120);
   assert.equal(LFS.clamp(80), 80);
-  assert.equal(LFS.clamp(160), 160);
+  assert.equal(LFS.clamp(200), 200);
 });
 
 test('parseStored: 유효한 저장값은 그대로', () => {
-  for (const v of ['80', '100', '130', '160', 120]) {
+  for (const v of ['80', '100', '130', '170', '200', 120]) {
     assert.equal(LFS.parseStored(v), Number(v));
   }
 });
 
 test('parseStored: 없음/이상값/범위밖/스텝불일치는 기본값(100)', () => {
-  for (const v of [null, undefined, '', 'abc', '0', '90.5', '95', '170', '75', '100px', NaN, {}, '1e2 ']) {
+  for (const v of [null, undefined, '', 'abc', '0', '90.5', '95', '210', '75', '100px', NaN, {}, '1e2 ']) {
     assert.equal(LFS.parseStored(v), 100, `입력=${JSON.stringify(v)}`);
   }
 });
