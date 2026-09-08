@@ -39,11 +39,34 @@ async function getRanking(request, response) {
   }
 }
 
+// 미니게임 점수 등록은 무인증이라, 저장 전에 입력을 엄격히 검증한다.
+const RANK_NAME_MAX = 20;
+const RANK_SCORE_MAX = 100000; // 실제 만점보다 훨씬 크게 잡되, int 오버플로우/황당한 값은 차단
+
+function validateRankingInput(name, score) {
+  if (typeof name !== 'string') return '닉네임이 필요합니다.';
+  const trimmed = name.trim();
+  if (trimmed.length === 0 || trimmed.length > RANK_NAME_MAX) {
+    return `닉네임은 1~${RANK_NAME_MAX}자여야 합니다.`;
+  }
+  const parsedScore = Number(score);
+  if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > RANK_SCORE_MAX) {
+    return '올바르지 않은 점수입니다.';
+  }
+  return null;
+}
+
 async function postRanking(request, response) {
   try {
     const { name, score, difficulty } = typeof request.body === 'string'
       ? JSON.parse(request.body)
-      : request.body;
+      : (request.body || {});
+
+    const invalid = validateRankingInput(name, score);
+    if (invalid) return response.status(400).json({ error: invalid });
+
+    const trimmedName = name.trim();
+    const parsedScore = Number(score);
 
     const diffRes = await pool.query('SELECT id FROM "difficulty" WHERE db_value = $1', [difficulty]);
     if (diffRes.rows.length === 0) {
@@ -55,14 +78,14 @@ async function postRanking(request, response) {
       `SELECT id, score FROM "quiz_ranking"
        WHERE name = $1 AND difficulty_id = $2
        AND created_at >= DATE_TRUNC('month', CURRENT_DATE)`,
-      [name, diffId]
+      [trimmedName, diffId]
     );
 
     if (checkUser.rows.length > 0) {
-      if (score > checkUser.rows[0].score) {
+      if (parsedScore > Number(checkUser.rows[0].score)) {
         await pool.query(
           'UPDATE "quiz_ranking" SET score = $1, created_at = NOW() WHERE id = $2',
-          [score, checkUser.rows[0].id]
+          [parsedScore, checkUser.rows[0].id]
         );
         return response.status(200).json({ message: `${difficulty} 모드 최고 기록 경신! ✨` });
       }
@@ -70,7 +93,7 @@ async function postRanking(request, response) {
     } else {
       await pool.query(
         'INSERT INTO "quiz_ranking" (name, score, difficulty_id, created_at) VALUES ($1, $2, $3, NOW())',
-        [name, score, diffId]
+        [trimmedName, parsedScore, diffId]
       );
       return response.status(200).json({ message: '랭킹 등록 완료! 🏆' });
     }

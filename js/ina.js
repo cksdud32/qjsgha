@@ -69,10 +69,17 @@ async function updateRankUI() {
         rankings.forEach((rank) => {
             const div = document.createElement('div');
             div.className = 'rank-item';
-            div.innerHTML = `
-                <span class="rank-name">${rank.rank}. ${rank.name}</span>
-                <span class="rank-score">${rank.score}점</span>
-            `;
+
+            // 닉네임은 사용자 입력이므로 textContent 로만 표시(HTML 실행 방지)
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'rank-name';
+            nameSpan.textContent = `${rank.rank}. ${rank.name}`;
+
+            const scoreSpan = document.createElement('span');
+            scoreSpan.className = 'rank-score';
+            scoreSpan.textContent = `${rank.score}점`;
+
+            div.append(nameSpan, scoreSpan);
             rankList.appendChild(div);
         });
     } catch (error) {
