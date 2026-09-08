@@ -3,7 +3,13 @@ import { SONG_TYPE_ORDER, titleSortKey, sortSongs, determineSongType } from '../
 import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
 
-const ADMIN_ID = process.env.ADMIN_USER_ID;
+// 봇 관리자(공지/노래방 번호추가/노래방 등록 버튼 승인·기각 권한)의 Discord 사용자 ID.
+// Vercel 환경변수에 따옴표나 앞뒤 공백이 섞여 들어가는 실수가 흔하므로 여기서 정리한다.
+// (Discord 가 보내는 interaction.member.user.id 는 따옴표 없는 순수 숫자 문자열이다.)
+const ADMIN_ID = (process.env.ADMIN_USER_ID ?? '').trim().replace(/^["']|["']$/g, '');
+if (!ADMIN_ID) {
+  console.warn('[discord-interactions] ADMIN_USER_ID 환경변수가 비어 있습니다. 봇 관리자 명령/버튼이 모두 거부됩니다.');
+}
 
 function getRawBody(request) {
   return new Promise((resolve, reject) => {
