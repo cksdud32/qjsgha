@@ -77,50 +77,95 @@ function showStatus(elementId, message, type = 'success') {
 }
 
 // ==================== 건의사항 검토 ====================
+// 건의사항은 무인증 POST /api/quiz 로 들어오는 사용자 입력이다.
+// HTML 문자열 조합/인라인 onclick 대신 DOM API + textContent + 이벤트 위임으로만 렌더해
+// 저장형 XSS(건의 텍스트가 onclick 속성 안에서 실행되던 문제)를 없앤다.
+let suggestionsById = {};
+
+function makeSuggBtn(cls, label, action) {
+  const b = document.createElement('button');
+  b.className = `btn ${cls}`;
+  b.textContent = label;
+  b.dataset.suggAction = action;
+  return b;
+}
+
 async function loadSuggestions() {
   const container = document.getElementById('suggestionsList');
-  container.innerHTML = '<p class="loading">로딩 중...</p>';
+  container.textContent = '로딩 중...';
+
+  // 컨테이너 하나에만 위임 리스너를 건다(중복 방지).
+  if (!container.dataset.delegated) {
+    container.dataset.delegated = '1';
+    container.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sugg-action]');
+      if (!btn) return;
+      const item = btn.closest('.list-item');
+      const id = Number(item?.dataset.suggestionId);
+      if (!Number.isInteger(id)) return;
+      const action = btn.dataset.suggAction;
+      if (action === 'approve') approveSuggestion(id);
+      else if (action === 'reject') rejectSuggestion(id);
+      else if (action === 'edit') editSuggestedProblem(id, item);
+      else if (action === 'save-edit') saveSuggestedProblemEditInline(id);
+      else if (action === 'cancel-edit') loadSuggestions();
+    });
+  }
 
   try {
     const response = await fetch('/api/admin?action=get-suggestions', { headers: adminAuthHeaders() });
     if (!response.ok) throw new Error('건의사항을 불러올 수 없습니다.');
 
     const suggestions = await response.json();
-    container.innerHTML = '';
+    container.textContent = '';
+    suggestionsById = {};
 
     if (!suggestions || suggestions.length === 0) {
-      container.innerHTML = '<p class="loading">건의된 문제가 없습니다.</p>';
+      container.textContent = '건의된 문제가 없습니다.';
       return;
     }
 
     suggestions.forEach(suggestion => {
+      suggestionsById[suggestion.id] = suggestion;
+
       const div = document.createElement('div');
       div.className = 'list-item';
-      const suggestedAnswers = [suggestion.answer, suggestion.question_text2, suggestion.question_text3]
-        .filter(ans => ans && ans.trim())
-        .map(ans => escapeHtml(ans.trim()))
-        .join(' // ');
-      div.innerHTML = `
-        <div class="list-item-header">
-          <div>
-            <div class="list-item-title">${escapeHtml(suggestion.question_text || '제목 없음')}</div>
-            <div class="list-item-meta">건의자: ${escapeHtml(suggestion.name || '익명')} | 난이도: ${suggestion.level_name || '-'}</div>
-          </div>
-        </div>
-        <div class="list-item-content">
-          <strong>정답:</strong> ${suggestedAnswers || '-'}
-        </div>
-        <div class="list-item-actions">
-          <button class="btn btn-success" onclick="approveSuggestion(${suggestion.id})">✓ 승인</button>
-          <button class="btn btn-warning" onclick="editSuggestedProblem(${suggestion.id}, '${escapeHtml(suggestion.question_text)}', '${escapeHtml(suggestion.answer || '')}', '${escapeHtml(suggestion.question_text2 || '')}', '${escapeHtml(suggestion.question_text3 || '')}', ${suggestion.difficulty_id})">✎ 수정</button>
-          <button class="btn btn-danger" onclick="rejectSuggestion(${suggestion.id})">✕ 기각</button>
-        </div>
-      `;
+      div.dataset.suggestionId = String(suggestion.id);
+
+      const header = document.createElement('div');
+      header.className = 'list-item-header';
+      const headerInner = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'list-item-title';
+      title.textContent = suggestion.question_text || '제목 없음';
+      const meta = document.createElement('div');
+      meta.className = 'list-item-meta';
+      meta.textContent = `건의자: ${suggestion.name || '익명'} | 난이도: ${suggestion.level_name || '-'}`;
+      headerInner.append(title, meta);
+      header.append(headerInner);
+
+      const content = document.createElement('div');
+      content.className = 'list-item-content';
+      const answers = [suggestion.answer, suggestion.question_text2, suggestion.question_text3]
+        .filter(a => a && a.trim()).map(a => a.trim()).join(' // ');
+      const strong = document.createElement('strong');
+      strong.textContent = '정답: ';
+      content.append(strong, document.createTextNode(answers || '-'));
+
+      const actions = document.createElement('div');
+      actions.className = 'list-item-actions';
+      actions.append(
+        makeSuggBtn('btn-success', '✓ 승인', 'approve'),
+        makeSuggBtn('btn-warning', '✎ 수정', 'edit'),
+        makeSuggBtn('btn-danger', '✕ 기각', 'reject'),
+      );
+
+      div.append(header, content, actions);
       container.appendChild(div);
     });
   } catch (error) {
     console.error('건의사항 로드 오류:', error);
-    container.innerHTML = '<p class="loading">오류 발생: ' + error.message + '</p>';
+    container.textContent = '오류 발생: ' + error.message;
   }
 }
 
@@ -160,38 +205,71 @@ async function rejectSuggestion(suggestionId) {
   }
 }
 
-async function editSuggestedProblem(suggestionId, questionText, answer, answer2, answer3, difficultyId) {
-  const itemDiv = event.target.closest('.list-item');
-  if (!itemDiv) return;
+async function editSuggestedProblem(suggestionId, itemDiv) {
+  const s = suggestionsById[suggestionId];
+  if (!s || !itemDiv) return;
 
-  itemDiv.innerHTML = `
-    <div class="list-item-header">
-      <div>
-        <div class="list-item-title">제안 문제 수정</div>
-      </div>
-    </div>
-    <div class="list-item-content">
-      <strong>문제:</strong><br>
-      <textarea id="edit-sugg-inline-q-${suggestionId}" style="width:100%;min-height:80px;margin-top:8px;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;">${escapeHtml(questionText || '')}</textarea><br><br>
-      <strong>수정된 정답 1:</strong><br>
-      <input id="edit-sugg-inline-a-${suggestionId}" type="text" value="${answer}" style="width:100%;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;margin-top:8px;"><br><br>
-      <strong>수정된 추가 정답 2:</strong><br>
-      <input id="edit-sugg-inline-a2-${suggestionId}" type="text" value="${answer2}" style="width:100%;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;margin-top:8px;"><br><br>
-      <strong>수정된 추가 정답 3:</strong><br>
-      <input id="edit-sugg-inline-a3-${suggestionId}" type="text" value="${answer3}" style="width:100%;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;margin-top:8px;"><br><br>
-      <strong>난이도:</strong><br>
-      <select id="edit-sugg-inline-diff-${suggestionId}" style="width:100%;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;margin-top:8px;">
-        <option value="1" ${difficultyId == 1 ? 'selected' : ''}>쉬움</option>
-        <option value="2" ${difficultyId == 2 ? 'selected' : ''}>보통</option>
-        <option value="3" ${difficultyId == 3 ? 'selected' : ''}>어려움</option>
-        <option value="4" ${difficultyId == 4 ? 'selected' : ''}>하드코어</option>
-      </select>
-    </div>
-    <div class="list-item-actions">
-      <button class="btn btn-primary" onclick="saveSuggestedProblemEditInline(${suggestionId})">✓ 수정후 추가</button>
-      <button class="btn btn-secondary" onclick="loadSuggestions()">✕ 취소</button>
-    </div>
-  `;
+  const INPUT_STYLE = 'width:100%;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;margin-top:8px;';
+  const br = () => document.createElement('br');
+
+  itemDiv.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'list-item-header';
+  const hInner = document.createElement('div');
+  const hTitle = document.createElement('div');
+  hTitle.className = 'list-item-title';
+  hTitle.textContent = '제안 문제 수정';
+  hInner.append(hTitle);
+  header.append(hInner);
+
+  const content = document.createElement('div');
+  content.className = 'list-item-content';
+
+  const qLabel = document.createElement('strong');
+  qLabel.textContent = '문제:';
+  const q = document.createElement('textarea');
+  q.id = `edit-sugg-inline-q-${suggestionId}`;
+  q.style.cssText = 'width:100%;min-height:80px;margin-top:8px;padding:8px;border-radius:6px;border:1px solid #60a5fa;background:rgba(15,23,42,0.8);color:#f8fafc;';
+  q.value = s.question_text || ''; // value 로 넣으므로 HTML 로 해석되지 않음
+  content.append(qLabel, br(), q, br(), br());
+
+  const answerField = (suffix, labelText, val) => {
+    const l = document.createElement('strong');
+    l.textContent = labelText;
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = `edit-sugg-inline-${suffix}-${suggestionId}`;
+    inp.style.cssText = INPUT_STYLE;
+    inp.value = val || '';
+    content.append(l, br(), inp, br(), br());
+  };
+  answerField('a', '수정된 정답 1:', s.answer);
+  answerField('a2', '수정된 추가 정답 2:', s.question_text2);
+  answerField('a3', '수정된 추가 정답 3:', s.question_text3);
+
+  const diffLabel = document.createElement('strong');
+  diffLabel.textContent = '난이도:';
+  const diff = document.createElement('select');
+  diff.id = `edit-sugg-inline-diff-${suggestionId}`;
+  diff.style.cssText = INPUT_STYLE;
+  [['1', '쉬움'], ['2', '보통'], ['3', '어려움'], ['4', '하드코어']].forEach(([v, t]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = t;
+    if (String(s.difficulty_id) === v) o.selected = true;
+    diff.append(o);
+  });
+  content.append(diffLabel, br(), diff);
+
+  const actions = document.createElement('div');
+  actions.className = 'list-item-actions';
+  actions.append(
+    makeSuggBtn('btn-primary', '✓ 수정후 추가', 'save-edit'),
+    makeSuggBtn('btn-secondary', '✕ 취소', 'cancel-edit'),
+  );
+
+  itemDiv.append(header, content, actions);
 }
 
 async function saveSuggestedProblemEditInline(suggestionId) {
