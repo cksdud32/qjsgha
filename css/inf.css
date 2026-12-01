@@ -532,3 +532,8 @@ tbody tr.goods-clickable.calc-on:hover { background-color: var(--primary-light);
     margin:0 auto !important;
     min-width: 800px !important;
 }
+
+/* 모바일(800px 이하): 고정 최소 폭을 풀어 화면 밖으로 넘치지 않게 한다. 데스크톱 디자인은 그대로다. */
+@media (max-width: 800px) {
+    #clsa { min-width: 0 !important; }
+}
