@@ -4,15 +4,19 @@
   "type": "module",
   "main": "loadHeaderFooter.js",
   "scripts": {
-    "test": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js",
-    "test:unit": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js",
+    "test": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js",
+    "test:unit": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js",
     "pretest:full": "prisma generate",
     "test:full": "node scripts/test/with-test-db.mjs",
-    "db:pull": "prisma db pull",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
+    "db:pull": "node scripts/local/prisma-local.mjs db pull",
+    "db:generate": "node scripts/local/prisma-local.mjs generate",
+    "db:push": "node scripts/local/prisma-local.mjs db push",
     "db:seed": "node prisma/seed.js",
-    "mock:agent": "node scripts/mock-agent.js"
+    "mock:agent": "node scripts/mock-agent.js",
+    "local:db": "node scripts/local/dev-db.mjs",
+    "local:db:init": "node scripts/local/dev-db.mjs --init-only",
+    "local:web": "node scripts/local/server.js",
+    "local:seed": "node scripts/local/seed-dev-data.mjs"
   },
   "repository": {
     "type": "git",

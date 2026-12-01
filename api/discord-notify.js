@@ -1,6 +1,7 @@
 import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
 import { isAuthorizedCron } from '../lib/cronAuth.js';
+import { SITE_BASE_URL } from '../lib/siteConfig.js';
 
 async function handleConcert(botToken) {
   const now = new Date();
@@ -24,7 +25,7 @@ async function handleConcert(botToken) {
         { name: '📅 날짜', value: c.date_label || todayStr, inline: true },
         { name: '🎫 상태', value: c.status || '진행 예정', inline: true }
       ],
-      description: '[자세한 정보 보기](https://dear-hyeonjun.vercel.app/html/inf.html)',
+      description: `[자세한 정보 보기](${SITE_BASE_URL}/html/inf.html)`,
       footer: { text: '류현준 비공식 팬사이트 알리미' },
       timestamp: new Date().toISOString()
     }));
@@ -49,7 +50,7 @@ async function handleConcert(botToken) {
         { name: '📌 콘서트', value: next.name, inline: true },
         { name: '📅 날짜', value: next.date_label || String(next.event_date).slice(0, 10), inline: true }
       ],
-      description: '[자세한 정보 보기](https://dear-hyeonjun.vercel.app/html/inf.html)',
+      description: `[자세한 정보 보기](${SITE_BASE_URL}/html/inf.html)`,
       footer: { text: '류현준 비공식 팬사이트 알리미' },
       timestamp: new Date().toISOString()
     }];

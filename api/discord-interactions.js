@@ -3,6 +3,7 @@ import { SONG_TYPE_ORDER, titleSortKey, sortSongs, determineSongType } from '../
 import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
 import { linkifyAnnouncement } from '../lib/announcementLinks.js';
+import { SITE_BASE_URL } from '../lib/siteConfig.js';
 
 // 봇 관리자(공지/노래방 번호추가/노래방 등록 버튼 승인·기각 권한)의 Discord 사용자 ID.
 // Vercel 환경변수에 따옴표나 앞뒤 공백이 섞여 들어가는 실수가 흔하므로 여기서 정리한다.
@@ -233,7 +234,7 @@ export default async function handler(request, response) {
               title: '📋 류현준 오프라인 일정',
               color: 0xCCA6E8,
               fields,
-              description: '[자세한 정보 보기](https://dear-hyeonjun.vercel.app/html/inf.html)',
+              description: `[자세한 정보 보기](${SITE_BASE_URL}/html/inf.html)`,
               footer: { text: '류현준 비공식 팬사이트' },
               timestamp: new Date().toISOString()
             }]
@@ -269,7 +270,7 @@ export default async function handler(request, response) {
             });
           }
 
-          const SITE_BASE = 'https://dear-hyeonjun.vercel.app/html/ins.html';
+          const SITE_BASE = `${SITE_BASE_URL}/html/ins.html`;
           const fields = sorted.map(song => {
             const numText = song.number2 ? `${song.number1} / ${song.number2}` : String(song.number1);
             const link = `${SITE_BASE}?num=${song.number1}`;

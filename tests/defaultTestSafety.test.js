@@ -56,8 +56,9 @@ test('운영 POSTGRES_URL / PRISMA_DATABASE_URL 이 설정돼 있어도 npm test
   const output = `${res.stdout || ''}\n${res.stderr || ''}`;
   assert.equal(res.status, 0, `npm test 가 실패함:\n${output}`);
   assert.ok(!output.includes('sentinel-prod.invalid'), `운영 host 접속/언급 흔적이 있음:\n${output}`);
-  assert.match(output, /# pass \d+/);
-  assert.doesNotMatch(output, /# fail [1-9]/);
+  // Node 리포터 형식(TAP: "# pass N", spec: "ℹ pass N") 둘 다 허용한다. 실패 판정은 아래에서 그대로 한다.
+  assert.match(output, /(# pass|ℹ pass) \d+/);
+  assert.doesNotMatch(output, /(# fail|ℹ fail) [1-9]/);
 });
 
 test('운영 POSTGRES_URL 이 설정돼 있어도 lib/db.js 는 로컬 더미로만 풀을 만든다', () => {

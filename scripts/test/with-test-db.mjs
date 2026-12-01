@@ -24,12 +24,27 @@ const PORT = Number(process.env.TEST_PG_PORT) || 54329;
 const DB_NAME = 'qjsgha_test';
 const PASSWORD = randomBytes(18).toString('base64url'); // 로그로 출력하지 않는다
 
+// 영속 개발 DB(scripts/local/dev-db.mjs: ~/qjsgha-local-data/pgdata, 포트 54330)와 겹치면 중단한다.
+// 테스트 하네스는 종료 시 DATA_DIR 을 지우므로, 개발 데이터가 같은 경로에 있으면 사라질 수 있다.
+const DEV_DATA_ROOT = path.join(os.homedir(), 'qjsgha-local-data');
+const DEV_PORT = 54330;
+if (
+  path.resolve(DATA_DIR).startsWith(path.resolve(DEV_DATA_ROOT) + path.sep) ||
+  path.resolve(DATA_DIR) === path.resolve(DEV_DATA_ROOT) ||
+  PORT === DEV_PORT
+) {
+  console.error('[with-test-db] 중단: 테스트 DB 경로/포트가 영속 개발 DB 와 겹칩니다.');
+  process.exit(1);
+}
+
 const MIGRATIONS = [
   'prisma/manual/0001_server_control_tables.sql',
   'prisma/manual/0002_server_control_agent_command_enhancements.sql',
   'prisma/manual/0003_admin_logs.sql',
   // 통합 테스트가 쓰는 레거시 테이블 스켈레톤(AdminUsers, quiz_ranking). 한 번만, 순차로 적용.
   'scripts/test/test-legacy-tables.sql',
+  // 로컬 호환 스키마(코드가 쓰는 컬럼 보완). 개발 DB 와 같은 구조로 API 통합 테스트를 돌린다.
+  'scripts/local/schema/dev-compat-0001.sql',
 ];
 
 function run(cmd, args, env) {
