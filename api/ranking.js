@@ -74,29 +74,46 @@ async function postRanking(request, response) {
     }
     const diffId = diffRes.rows[0].id;
 
-    const checkUser = await pool.query(
-      `SELECT id, score FROM "quiz_ranking"
-       WHERE name = $1 AND difficulty_id = $2
-       AND created_at >= DATE_TRUNC('month', CURRENT_DATE)`,
-      [trimmedName, diffId]
-    );
+    // 확인 후 삽입(check-then-insert)은 같은 닉네임의 동시 요청에서 중복 행을 만든다.
+    // 같은 닉네임·난이도 요청만 트랜잭션 안에서 자문 잠금으로 직렬화한다. 응답 형식은 그대로다.
+    const client = await pool.connect();
+    let message;
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`quiz_ranking:${trimmedName}:${diffId}`]);
 
-    if (checkUser.rows.length > 0) {
-      if (parsedScore > Number(checkUser.rows[0].score)) {
-        await pool.query(
-          'UPDATE "quiz_ranking" SET score = $1, created_at = NOW() WHERE id = $2',
-          [parsedScore, checkUser.rows[0].id]
-        );
-        return response.status(200).json({ message: `${difficulty} 모드 최고 기록 경신! ✨` });
-      }
-      return response.status(200).json({ message: '기존 점수가 더 높습니다. 기록이 유지됩니다. 🍒' });
-    } else {
-      await pool.query(
-        'INSERT INTO "quiz_ranking" (name, score, difficulty_id, created_at) VALUES ($1, $2, $3, NOW())',
-        [trimmedName, parsedScore, diffId]
+      const checkUser = await client.query(
+        `SELECT id, score FROM "quiz_ranking"
+         WHERE name = $1 AND difficulty_id = $2
+         AND created_at >= DATE_TRUNC('month', CURRENT_DATE)`,
+        [trimmedName, diffId]
       );
-      return response.status(200).json({ message: '랭킹 등록 완료! 🏆' });
+
+      if (checkUser.rows.length > 0) {
+        if (parsedScore > Number(checkUser.rows[0].score)) {
+          await client.query(
+            'UPDATE "quiz_ranking" SET score = $1, created_at = NOW() WHERE id = $2',
+            [parsedScore, checkUser.rows[0].id]
+          );
+          message = `${difficulty} 모드 최고 기록 경신! ✨`;
+        } else {
+          message = '기존 점수가 더 높습니다. 기록이 유지됩니다. 🍒';
+        }
+      } else {
+        await client.query(
+          'INSERT INTO "quiz_ranking" (name, score, difficulty_id, created_at) VALUES ($1, $2, $3, NOW())',
+          [trimmedName, parsedScore, diffId]
+        );
+        message = '랭킹 등록 완료! 🏆';
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
+    return response.status(200).json({ message });
   } catch (error) {
     console.error('DB 에러:', error);
     return response.status(500).json({ error: error.message });
