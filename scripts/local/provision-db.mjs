@@ -20,7 +20,8 @@ const pg = require('pg');
 
 const PORT = Number(process.env.LOCAL_PG_PORT) || 54330;
 const SECRET_FILE = path.join(os.homedir(), 'qjsgha-local-data', 'dev-db.password');
-const ALLOWED = /^qjsgha_(e2e|scratch)[a-z0-9_]*$/;
+// 허용 이름: E2E·scratch·복원(restore) 전용. 개발 DB(qjsgha_dev) 와 운영 이름은 허용하지 않는다.
+const ALLOWED = /^qjsgha_(e2e|scratch|restore)[a-z0-9_]*$/;
 
 const dbName = process.argv[2];
 const reset = process.argv.includes('--reset');
@@ -31,7 +32,7 @@ function fail(msg) {
 }
 
 if (!dbName || !ALLOWED.test(dbName)) {
-  fail(`DB 이름은 qjsgha_e2e 또는 qjsgha_scratch* 여야 합니다 (받은 값: ${dbName ?? '(없음)'}). 개발 DB 는 지정할 수 없습니다.`);
+  fail(`DB 이름은 qjsgha_e2e, qjsgha_scratch*, qjsgha_restore_* 여야 합니다 (받은 값: ${dbName ?? '(없음)'}). 개발 DB 는 지정할 수 없습니다.`);
 }
 if (!fs.existsSync(SECRET_FILE)) fail('개발 DB 비밀번호 파일이 없습니다. 개발 DB 를 먼저 준비하세요.');
 
