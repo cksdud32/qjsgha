@@ -98,8 +98,8 @@ const SAMPLES = [
   },
   {
     table: 'pending_karaoke',
-    rows: [['샘플 대기 곡', '샘플 대기 곡 (TJ)', '샘플 가수', '10005', 1, false]],
-    insert: 'INSERT INTO pending_karaoke (track_title, tj_title, tj_artist, tj_number, nat_type, is_cover) VALUES ($1,$2,$3,$4,$5,$6)',
+    rows: [['샘플 대기 곡', '샘플 대기 곡 (TJ)', '10005', 1, false]],
+    insert: 'INSERT INTO pending_karaoke (track_title, tj_title, tj_number, nat_type, is_cover) VALUES ($1,$2,$3,$4,$5)',
   },
 ];
 

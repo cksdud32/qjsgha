@@ -44,6 +44,8 @@ const MIGRATIONS_AFTER_SKELETON = [
 // 로컬 호환 스키마(코드가 쓰는 컬럼 보완). 운영 DDL 이 아니다. scripts/local/schema/ 참고.
 const LOCAL_COMPAT = 'scripts/local/schema/dev-compat-0001.sql';
 const ORDER = [...MIGRATIONS_BEFORE_SKELETON, DEV_SKELETON, ...MIGRATIONS_AFTER_SKELETON, LOCAL_COMPAT];
+// 파일이 작업 트리에 없으면 건너뛸 수 있는 선택 마이그레이션(아직 커밋되지 않은 WIP 등).
+const OPTIONAL_MIGRATIONS = new Set(['prisma/manual/0004_pending_karaoke_tj_artist.sql']);
 
 function log(msg) {
   console.log(`[dev-db] ${msg}`);
@@ -102,6 +104,13 @@ async function applyMigrations(url) {
       if (done.has(rel)) {
         log(`건너뜀(이미 적용): ${rel}`);
         continue;
+      }
+      if (!fs.existsSync(path.join(ROOT, rel))) {
+        if (OPTIONAL_MIGRATIONS.has(rel)) {
+          log(`건너뜀(파일 없음, 선택 마이그레이션): ${rel}`);
+          continue;
+        }
+        throw new Error(`마이그레이션 파일이 없습니다: ${rel}`);
       }
       const sql = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       await client.query('BEGIN');

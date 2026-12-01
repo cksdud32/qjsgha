@@ -61,8 +61,8 @@ before(async () => {
   await pool.query(`INSERT INTO discord_channels (guild_id, channel_id) VALUES
       ('it-guild-owned', 'it-chan-owned'), ('it-guild-other', 'it-chan-other')
     ON CONFLICT (guild_id) DO UPDATE SET channel_id = EXCLUDED.channel_id`);
-  await pool.query(`INSERT INTO pending_karaoke (track_title, tj_title, tj_artist, tj_number, nat_type, is_cover)
-                    VALUES ('it-대기곡', 'it-TJ제목', 'it-TJ가수', '99001', 1, false)`);
+  await pool.query(`INSERT INTO pending_karaoke (track_title, tj_title, tj_number, nat_type, is_cover)
+                    VALUES ('it-대기곡', 'it-TJ제목', '99001', 1, false)`);
 
   const { createApp } = await import(new URL('../scripts/local/server.js', import.meta.url).href);
   server = http.createServer(createApp());
