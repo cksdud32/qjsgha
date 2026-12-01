@@ -59,6 +59,18 @@ npm run test:unit   # DB 불필요. 빠른 단위 테스트 (98개)
 npm run test:full   # 임시 PostgreSQL 을 띄워 전체 테스트 실행 (168개)
 ```
 
+## 2.5단계 추가 명령
+
+| 명령 | 설명 |
+|---|---|
+| `npm run local:provision -- qjsgha_e2e` | 개발 인스턴스 안에 격리된 DB 생성 + 마이그레이션 (이름은 `qjsgha_e2e` 또는 `qjsgha_scratch*` 만) |
+| `npm run local:e2e-web` | E2E 전용 웹 서버 (`127.0.0.1:3100`, DB `qjsgha_e2e`). 개발 DB 와 분리 |
+| `npm run local:e2e` | 사용자 흐름 E2E: 퀴즈, 티켓 연습, 관리자 CRUD, 가사 모달 (데스크톱·모바일). E2E 서버가 떠 있어야 함 |
+| `node scripts/local/schema-snapshot.mjs --db <로컬 URL> --out <파일>` | 읽기 전용 스키마 스냅샷 (로컬 DB 만) |
+| `node scripts/local/schema-snapshot.mjs --compare <기준.json> <비교.json>` | 두 스냅샷 비교. 차이가 있으면 종료 코드 1. 운영 덤프 파일도 같은 형식으로 비교 가능 |
+
+참고 문서: `docs/local-setup/discord-karaoke-policy.md` (알림 중복 분석), `docs/local-setup/git-dependency-analysis.md` (node_modules 추적 분석).
+
 ## 현재 검증 결과 (2단계 기준)
 
 - `test:unit` 98/98, `test:full` 168/168 (최종 실행 기준)

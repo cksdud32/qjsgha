@@ -4,8 +4,8 @@
   "type": "module",
   "main": "loadHeaderFooter.js",
   "scripts": {
-    "test": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js",
-    "test:unit": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js",
+    "test": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js tests/localSecurity.test.js tests/localSchemaDiff.test.js",
+    "test:unit": "node --import ./scripts/test/unit-setup.mjs --import ./scripts/test/db-guard.mjs --test tests/auth.test.js tests/commandTransitions.test.js tests/adminAuth.test.js tests/announcementLinks.test.js tests/cronAuth.test.js tests/lyricsFontScale.test.js tests/rankingValidation.test.js tests/localGuard.test.js tests/localRouter.test.js tests/localNetworkGuard.test.js tests/localSecurity.test.js tests/localSchemaDiff.test.js",
     "pretest:full": "prisma generate",
     "test:full": "node scripts/test/with-test-db.mjs",
     "db:pull": "node scripts/local/prisma-local.mjs db pull",
@@ -16,7 +16,10 @@
     "local:db": "node scripts/local/dev-db.mjs",
     "local:db:init": "node scripts/local/dev-db.mjs --init-only",
     "local:web": "node scripts/local/server.js",
-    "local:seed": "node scripts/local/seed-dev-data.mjs"
+    "local:seed": "node scripts/local/seed-dev-data.mjs",
+    "local:e2e-web": "node scripts/local/e2e-web.mjs",
+    "local:provision": "node scripts/local/provision-db.mjs",
+    "local:e2e": "node scripts/local/e2e-flows.mjs"
   },
   "repository": {
     "type": "git",

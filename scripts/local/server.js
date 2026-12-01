@@ -26,6 +26,9 @@ const RAW_BODY_ROUTES = new Set(['/api/discord-interactions']);
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
+// 요청 본문 상한. 운영 Vercel 함수의 본문 한도(4.5MB)와 같게 맞춘다.
+export const MAX_BODY_BYTES = 4.5 * 1024 * 1024;
+
 function log(line) {
   console.log(`[local-web] ${line}`);
 }
@@ -73,11 +76,25 @@ function decorateResponse(res) {
 }
 
 // ── 요청 본문 읽기 ──────────────────────────────────────────
-function readRawBody(req) {
+function readRawBody(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    let size = 0;
+    let tooLarge = false;
+    req.on('data', (c) => {
+      if (tooLarge) return;
+      size += c.length;
+      if (size > limit) {
+        tooLarge = true;
+        const err = new Error('payload too large');
+        err.code = 'PAYLOAD_TOO_LARGE';
+        reject(err);
+        req.resume(); // 나머지는 버리고 연결을 정리한다
+        return;
+      }
+      chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+    });
+    req.on('end', () => { if (!tooLarge) resolve(Buffer.concat(chunks)); });
     req.on('error', reject);
   });
 }
@@ -126,7 +143,8 @@ async function handleApi(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       try {
         req.body = await parseRequestBody(req);
-      } catch {
+      } catch (error) {
+        if (error?.code === 'PAYLOAD_TOO_LARGE') return sendJson(res, 413, { error: 'Payload Too Large' });
         return sendJson(res, 400, { error: 'Invalid request body' });
       }
     }

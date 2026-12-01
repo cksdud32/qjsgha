@@ -106,7 +106,16 @@ export function resolveStaticFile(urlPathname, rootDir) {
   if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
     target = path.join(target, 'index.html');
   }
-  return isFile(target) ? target : null;
+  if (!isFile(target)) return null;
+  // 심볼릭 링크·정션을 따라 루트 밖으로 나가는 경로를 막는다(실제 경로 기준 검사).
+  try {
+    const realRoot = fs.realpathSync(rootDir);
+    const realTarget = fs.realpathSync(target);
+    const inside = realTarget === realRoot || realTarget.startsWith(realRoot + path.sep);
+    return inside ? target : null;
+  } catch {
+    return null;
+  }
 }
 
 const MIME = {

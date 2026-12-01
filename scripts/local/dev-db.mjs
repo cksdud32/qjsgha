@@ -29,23 +29,7 @@ const PORT = Number(process.env.LOCAL_PG_PORT) || 54330;
 const DB_NAME = 'qjsgha_dev';
 const TEST_TMP_DIR = path.join(os.tmpdir(), 'qjsgha-test-pg');
 
-// 마이그레이션 순서. 0001 은 CREATE TYPE 이라 재실행이 불가하므로 기록으로 1회만 적용한다.
-// 비운영 dev 스켈레톤(테스트와 동일한 최소 테이블). 운영 스키마와 같다고 가정하지 않는다.
-// 0004 가 pending_karaoke 를 ALTER 하므로 스켈레톤을 0004 보다 먼저 적용한다(테스트 하네스와 같은 순서).
-const DEV_SKELETON = 'scripts/test/test-legacy-tables.sql';
-const MIGRATIONS_BEFORE_SKELETON = [
-  'prisma/manual/0001_server_control_tables.sql',
-  'prisma/manual/0002_server_control_agent_command_enhancements.sql',
-  'prisma/manual/0003_admin_logs.sql',
-];
-const MIGRATIONS_AFTER_SKELETON = [
-  'prisma/manual/0004_pending_karaoke_tj_artist.sql',
-];
-// 로컬 호환 스키마(코드가 쓰는 컬럼 보완). 운영 DDL 이 아니다. scripts/local/schema/ 참고.
-const LOCAL_COMPAT = 'scripts/local/schema/dev-compat-0001.sql';
-const ORDER = [...MIGRATIONS_BEFORE_SKELETON, DEV_SKELETON, ...MIGRATIONS_AFTER_SKELETON, LOCAL_COMPAT];
-// 파일이 작업 트리에 없으면 건너뛸 수 있는 선택 마이그레이션(아직 커밋되지 않은 WIP 등).
-const OPTIONAL_MIGRATIONS = new Set(['prisma/manual/0004_pending_karaoke_tj_artist.sql']);
+import { applyMigrations } from './migrations.mjs';
 
 function log(msg) {
   console.log(`[dev-db] ${msg}`);
@@ -85,48 +69,6 @@ async function ensureDatabase(password) {
     }
   } finally {
     await admin.end();
-  }
-}
-
-async function applyMigrations(url) {
-  const pool = new pg.Pool({ connectionString: url, ssl: false });
-  const client = await pool.connect();
-  try {
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS local_schema_migrations (
-        name       TEXT PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )`);
-    const { rows } = await client.query('SELECT name FROM local_schema_migrations');
-    const done = new Set(rows.map((r) => r.name));
-
-    for (const rel of ORDER) {
-      if (done.has(rel)) {
-        log(`건너뜀(이미 적용): ${rel}`);
-        continue;
-      }
-      if (!fs.existsSync(path.join(ROOT, rel))) {
-        if (OPTIONAL_MIGRATIONS.has(rel)) {
-          log(`건너뜀(파일 없음, 선택 마이그레이션): ${rel}`);
-          continue;
-        }
-        throw new Error(`마이그레이션 파일이 없습니다: ${rel}`);
-      }
-      const sql = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      await client.query('BEGIN');
-      try {
-        await client.query(sql);
-        await client.query('INSERT INTO local_schema_migrations (name) VALUES ($1)', [rel]);
-        await client.query('COMMIT');
-        log(`적용: ${rel}`);
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw new Error(`${rel} 적용 실패(롤백함): ${error.message}`);
-      }
-    }
-  } finally {
-    client.release();
-    await pool.end();
   }
 }
 
@@ -182,7 +124,7 @@ async function main() {
 
   try {
     await ensureDatabase(password);
-    await applyMigrations(url);
+    await applyMigrations(url, log);
     log('준비 완료');
   } catch (error) {
     await stop();
