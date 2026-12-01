@@ -562,6 +562,9 @@ body {
         padding: 10px 0;
     }
 
+    /* 폼 테이블 안의 고정 폭 입력·셀렉트(.w300 등)가 390px 화면을 넘지 않도록 폭을 줄인다. */
+    .form-table .sel, .form-table .inp, .form-table .w300 { width: 100%; max-width: 100%; box-sizing: border-box; }
+    .form-table .inp-group { min-width: 0; max-width: 100%; }
     /* 입력/셀렉트 높이 */
     .inp, .sel { height: 40px; font-size: 14px; }
 
