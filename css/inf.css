@@ -537,3 +537,9 @@ tbody tr.goods-clickable.calc-on:hover { background-color: var(--primary-light);
 @media (max-width: 800px) {
     #clsa { min-width: 0 !important; }
 }
+
+/* 모바일(480px 이하): 준비물 입력칸과 추가 버튼을 세로로 쌓아 버튼이 화면 밖으로 밀려나지 않게 한다. */
+@media (max-width: 480px) {
+    .add-item-box { flex-wrap: wrap; }
+    .add-item-box .qpsj { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; }
+}
