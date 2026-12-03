@@ -386,7 +386,7 @@ export default async function handler(request, response) {
           });
           return response.status(200).json({
             type: 4,
-            data: { content: `❌ 오류: \`${err.message}\``, flags: 64 }
+            data: { content: '❌ 오류가 발생했습니다. 서버 로그를 확인하세요.', flags: 64 }
           });
         }
       }
@@ -556,7 +556,7 @@ export default async function handler(request, response) {
       });
       return response.status(200).json({
         type: 4,
-        data: { content: `❌ 오류: \`${err.message}\``, flags: 64 }
+        data: { content: '❌ 오류가 발생했습니다. 서버 로그를 확인하세요.', flags: 64 }
       });
     }
   }

@@ -5,6 +5,15 @@ import { requireAdmin, requireAdminPlain } from '../lib/admin-auth.js';
 import { determineSongType, classifyJapaneseCover } from '../lib/songUtils.js';
 import { insertKaraokeIfAbsent, findKaraokeDuplicate, KaraokeDuplicateError } from '../lib/karaokeInsert.js';
 
+// 오류 응답. 4xx 는 사용자에게 보일 안내 문구를 그대로 보낸다.
+// 5xx 와 상태가 없는 예외는 내부 DB 문구를 노출하지 않도록 일반 문구로 바꾼다. 상세는 서버 로그에 남는다.
+function sendError(response, error) {
+  const declared = Number(error?.status);
+  const status = declared >= 400 && declared < 500 ? declared : 500;
+  const message = status >= 500 ? '서버에서 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' : error.message;
+  return response.status(status).json({ error: message });
+}
+
 // 관리자 폼에서는 '일본 커버곡'을 하나로만 고르고, 실제 저장 시 곡 제목 첫 글자로 1/2을 자동 분류한다.
 function resolveSongType(song_type, song_title) {
   return song_type === '일본 커버곡' ? classifyJapaneseCover(song_title) : song_type;
@@ -53,7 +62,7 @@ export async function login(request, response) {
     return response.status(200).json({ message: '관리자 로그인 성공', success: true, adminId: result.rows[0].id });
   } catch (error) {
     console.error('Admin login error:', error);
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -77,7 +86,7 @@ export async function getSuggestions(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get suggestions error:', error);
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -130,7 +139,7 @@ export async function approveSuggestion(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -170,7 +179,7 @@ export async function rejectSuggestion(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -219,7 +228,7 @@ export async function addProblem(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -266,7 +275,7 @@ export async function addProblemFromEdit(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -311,7 +320,7 @@ export async function getAllProblems(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get all problems error:', error);
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -356,7 +365,7 @@ export async function updateProblem(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -396,7 +405,7 @@ export async function deleteProblem(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -425,7 +434,7 @@ export async function getAdminRanking(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get admin ranking error:', error);
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -499,7 +508,7 @@ export async function getAdminLogs(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get admin logs error:', error);
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -539,7 +548,7 @@ export async function deleteRanking(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -591,7 +600,7 @@ export async function deleteAllRankingForCurrentMonth(request, response) {
       status: 'failed',
       details: { error: error.message },
     });
-    return response.status(500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -629,7 +638,7 @@ export async function getPendingKaraoke(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get pending karaoke error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -662,7 +671,7 @@ export async function approvePendingKaraoke(request, response) {
     return response.status(200).json({ message: `등록 완료: ${pending.track_title}`, songType });
   } catch (error) {
     console.error('Approve pending karaoke error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -678,7 +687,7 @@ export async function rejectPendingKaraoke(request, response) {
     return response.status(200).json({ message: '기각되었습니다.' });
   } catch (error) {
     console.error('Reject pending karaoke error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -698,7 +707,7 @@ export async function getKaraokeSongs(request, response) {
   } catch (error) {
     if (error.status === 401) return response.status(401).json({ error: error.message });
     console.error('Get karaoke songs error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -722,7 +731,7 @@ export async function addKaraokeSong(request, response) {
     return response.status(200).json({ message: '곡이 추가되었습니다.' });
   } catch (error) {
     console.error('Add karaoke song error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -746,7 +755,7 @@ export async function updateKaraokeSong(request, response) {
     return response.status(200).json({ message: '곡이 수정되었습니다.' });
   } catch (error) {
     console.error('Update karaoke song error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
@@ -762,7 +771,7 @@ export async function deleteKaraokeSong(request, response) {
     return response.status(200).json({ message: '곡이 삭제되었습니다.' });
   } catch (error) {
     console.error('Delete karaoke song error:', error);
-    return response.status(error.status || 500).json({ error: error.message });
+    return sendError(response, error);
   }
 }
 
