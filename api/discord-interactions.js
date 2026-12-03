@@ -481,6 +481,13 @@ export default async function handler(request, response) {
       }
 
       if (action === 'rej') {
+        // 기각 이력을 남겨 같은 매칭을 다시 알리지 않는다 (재추천 정책 B).
+        // karaoke_rejected 테이블이 아직 없으면 이 INSERT 가 실패하여 기각 처리 자체가 중단된다.
+        await pool.query(
+          `INSERT INTO karaoke_rejected (track_title, tj_number) VALUES ($1, $2)
+           ON CONFLICT (track_title, tj_number) DO NOTHING`,
+          [pending.track_title, pending.tj_number]
+        );
         await pool.query('DELETE FROM pending_karaoke WHERE id = $1', [pendingId]);
 
         await writeAdminLog({
