@@ -3,6 +3,7 @@ import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
 import { requireAdmin, requireAdminPlain } from '../lib/admin-auth.js';
 import { determineSongType, classifyJapaneseCover } from '../lib/songUtils.js';
+import { insertKaraokeIfAbsent, findKaraokeDuplicate, KaraokeDuplicateError } from '../lib/karaokeInsert.js';
 
 // 관리자 폼에서는 '일본 커버곡'을 하나로만 고르고, 실제 저장 시 곡 제목 첫 글자로 1/2을 자동 분류한다.
 function resolveSongType(song_type, song_title) {
@@ -649,10 +650,13 @@ export async function approvePendingKaraoke(request, response) {
 
     const pending = rows[0];
     const songType = determineSongType(pending.track_title, pending.nat_type, pending.is_cover);
-    await pool.query(
-      `INSERT INTO karaoke_number (song_title, song_type, number1) VALUES ($1, $2, $3)`,
-      [pending.track_title, songType, pending.tj_number]
-    );
+    try {
+      await insertKaraokeIfAbsent({ songTitle: pending.track_title, songType, number1: pending.tj_number });
+    } catch (error) {
+      if (!(error instanceof KaraokeDuplicateError)) throw error;
+      await pool.query('DELETE FROM pending_karaoke WHERE id = $1', [pendingId]);
+      return response.status(409).json({ error: error.message });
+    }
     await pool.query('DELETE FROM pending_karaoke WHERE id = $1', [pendingId]);
 
     return response.status(200).json({ message: `등록 완료: ${pending.track_title}`, songType });
@@ -708,10 +712,13 @@ export async function addKaraokeSong(request, response) {
     if (!song_title || !song_type || !number1) {
       return response.status(400).json({ error: '필수 항목(곡 제목, 종류, 번호1)이 누락되었습니다.' });
     }
-    await pool.query(
-      `INSERT INTO karaoke_number (song_title, song_type, number1, number2, lyrics_key1, lyrics_label, lyrics_label2) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [song_title, resolveSongType(song_type, song_title), number1, number2 || null, lyrics_key1 || null, lyrics_label || null, lyrics_label2 || null]
-    );
+    await insertKaraokeIfAbsent({
+      songTitle: song_title,
+      songType: resolveSongType(song_type, song_title),
+      number1,
+      number2: number2 || null,
+      extra: { lyrics_key1, lyrics_label, lyrics_label2 },
+    });
     return response.status(200).json({ message: '곡이 추가되었습니다.' });
   } catch (error) {
     console.error('Add karaoke song error:', error);
@@ -727,6 +734,10 @@ export async function updateKaraokeSong(request, response) {
     const { songId, song_title, song_type, number1, number2, lyrics_key1, lyrics_label, lyrics_label2 } = body;
     if (!songId || !song_title || !song_type || !number1) {
       return response.status(400).json({ error: '필수 항목이 누락되었습니다.' });
+    }
+    const duplicate = await findKaraokeDuplicate(pool, song_title, songId);
+    if (duplicate) {
+      return response.status(409).json({ error: `이미 등록된 곡입니다: ${duplicate.song_title}` });
     }
     await pool.query(
       `UPDATE karaoke_number SET song_title=$1, song_type=$2, number1=$3, number2=$4, lyrics_key1=$5, lyrics_label=$6, lyrics_label2=$7 WHERE id=$8`,

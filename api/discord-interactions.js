@@ -4,6 +4,7 @@ import { pool } from '../lib/db.js';
 import { writeAdminLog } from '../lib/admin-log.js';
 import { linkifyAnnouncement } from '../lib/announcementLinks.js';
 import { SITE_BASE_URL } from '../lib/siteConfig.js';
+import { insertKaraokeIfAbsent, KaraokeDuplicateError } from '../lib/karaokeInsert.js';
 
 // 봇 관리자(공지/노래방 번호추가/노래방 등록 버튼 승인·기각 권한)의 Discord 사용자 ID.
 // Vercel 환경변수에 따옴표나 앞뒤 공백이 섞여 들어가는 실수가 흔하므로 여기서 정리한다.
@@ -350,10 +351,7 @@ export default async function handler(request, response) {
         }
 
         try {
-          await pool.query(
-            `INSERT INTO karaoke_number (song_title, song_type, number1, number2) VALUES ($1, $2, $3, $4)`,
-            [songTitle, songType, number1, number2]
-          );
+          await insertKaraokeIfAbsent({ songTitle, songType, number1, number2 });
 
           await writeAdminLog({
             adminId: userId,
@@ -372,6 +370,12 @@ export default async function handler(request, response) {
             }
           });
         } catch (err) {
+          if (err instanceof KaraokeDuplicateError) {
+            return response.status(200).json({
+              type: 4,
+              data: { content: `ℹ️ 이미 등록된 곡입니다: \`${songTitle}\``, flags: 64 }
+            });
+          }
           console.error('노래방 번호 추가 오류:', err);
           await writeAdminLog({
             adminId: userId,
@@ -483,10 +487,16 @@ export default async function handler(request, response) {
 
       if (action === 'reg') {
         const songType = determineSongType(pending.track_title, pending.nat_type, pending.is_cover);
-        await pool.query(
-          `INSERT INTO karaoke_number (song_title, song_type, number1) VALUES ($1, $2, $3)`,
-          [pending.track_title, songType, pending.tj_number]
-        );
+        try {
+          await insertKaraokeIfAbsent({ songTitle: pending.track_title, songType, number1: pending.tj_number });
+        } catch (error) {
+          if (!(error instanceof KaraokeDuplicateError)) throw error;
+          await pool.query('DELETE FROM pending_karaoke WHERE id = $1', [pendingId]);
+          return response.status(200).json({
+            type: 7,
+            data: { content: `ℹ️ 이미 등록된 곡: \`${pending.track_title}\``, embeds: [], components: [] }
+          });
+        }
         await pool.query('DELETE FROM pending_karaoke WHERE id = $1', [pendingId]);
 
         await writeAdminLog({
