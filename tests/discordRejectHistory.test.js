@@ -77,3 +77,16 @@ test('이력 저장이 실패하면 pending 을 지우지 않는다 (다음 실�
   const deleted = calls.some((c) => /DELETE FROM pending_karaoke/.test(c.sql));
   assert.equal(deleted, false, '이력 저장 실패 시 pending 을 지우면 안 됨');
 });
+
+test('256KB 를 넘는 본문은 서명 확인 전에 413 으로 거부하고 DB 를 건드리지 않는다', async () => {
+  const calls = installFakePool();
+  const big = Buffer.alloc(300 * 1024, 0x61); // 300KB
+  const req = Readable.from([big]);
+  req.method = 'POST';
+  req.headers = { 'x-signature-ed25519': '00', 'x-signature-timestamp': '1' };
+  const res = fakeResponse();
+  await handler(req, res);
+
+  assert.equal(res.statusCode, 413);
+  assert.equal(calls.length, 0, '큰 요청은 DB 호출 없이 끝나야 함');
+});

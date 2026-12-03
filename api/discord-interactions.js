@@ -13,10 +13,29 @@ if (!ADMIN_ID) {
   console.warn('[discord-interactions] ADMIN_USER_ID 환경변수가 비어 있습니다. 봇 관리자 명령/버튼이 모두 거부됩니다.');
 }
 
-function getRawBody(request) {
+// 디스코드 상호작용 요청은 수 KB 수준이다. 서명을 확인하기 전에 본문을 무제한으로 메모리에 올리지 않도록 상한을 둔다.
+const MAX_INTERACTION_BODY_BYTES = 256 * 1024;
+
+function getRawBody(request, limit = MAX_INTERACTION_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    request.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    let size = 0;
+    let overflowed = false;
+    request.on('data', chunk => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += buf.length;
+      if (size > limit) {
+        // 연결을 끊지 않고 나머지 데이터는 버린다. 그래야 413 응답이 클라이언트에 전달된다.
+        if (!overflowed) {
+          overflowed = true;
+          const error = new Error('Payload Too Large');
+          error.code = 'PAYLOAD_TOO_LARGE';
+          reject(error);
+        }
+        return;
+      }
+      chunks.push(buf);
+    });
     request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     request.on('error', reject);
   });
@@ -43,7 +62,15 @@ export default async function handler(request, response) {
 
   const signature = request.headers['x-signature-ed25519'];
   const timestamp = request.headers['x-signature-timestamp'];
-  const rawBody = await getRawBody(request);
+  let rawBody;
+  try {
+    rawBody = await getRawBody(request);
+  } catch (error) {
+    if (error?.code === 'PAYLOAD_TOO_LARGE') {
+      return response.status(413).json({ error: 'Payload Too Large' });
+    }
+    throw error;
+  }
 
   console.log('rawBody length:', rawBody.length);
   console.log('signature:', signature?.slice(0, 20));
