@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
+import { execFile } from 'node:child_process';
 import pg from 'pg';
 import EmbeddedPostgres from 'embedded-postgres';
 import { assertLocalDatabaseUrl, hostOf } from '../../lib/localGuard.js';
@@ -82,6 +83,28 @@ function portInUse(port, host = '127.0.0.1') {
   });
 }
 
+// 같은 패키지에 들어 있는 pg_ctl 을 찾는다. 없으면 null.
+function findPgCtl() {
+  const base = path.join(ROOT, 'node_modules', '@embedded-postgres');
+  if (!fs.existsSync(base)) return null;
+  const exe = process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl';
+  for (const pkg of fs.readdirSync(base)) {
+    const candidate = path.join(base, pkg, 'native', 'bin', exe);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+// pg_ctl stop -m fast: 진행 중인 세션을 끊고 체크포인트 후 정상 정지한다. 성공하면 resolve.
+function runPgCtlStop(pgCtl, dataDir) {
+  return new Promise((resolve, reject) => {
+    execFile(pgCtl, ['stop', '-D', dataDir, '-m', 'fast', '-w', '-t', '30'], { timeout: 60000 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${error.message} ${String(stderr || '').trim()}`.trim()));
+      else resolve(stdout);
+    });
+  });
+}
+
 async function main() {
   const initOnly = process.argv.includes('--init-only');
   assertSafeDataDir(PG_DIR);
@@ -118,6 +141,18 @@ async function main() {
   const stop = async () => {
     if (stopped) return;
     stopped = true;
+    // 1순위: 같은 패키지의 pg_ctl 로 정상 정지(-m fast). 라이브러리의 stop() 은 Windows 에서 강제 종료하므로 쓰지 않는다.
+    const pgCtl = findPgCtl();
+    if (pgCtl) {
+      try {
+        await runPgCtlStop(pgCtl, PG_DIR);
+        log('정지 완료 (pg_ctl 정상 정지, 데이터 보존)');
+        return;
+      } catch (e) {
+        console.error(`[dev-db] pg_ctl 정상 정지 실패, 기존 방식으로 전환: ${e.message}`);
+      }
+    }
+    // 2순위(대체): 라이브러리 정지.
     await pg_.stop().catch((e) => console.error('[dev-db] 정지 오류:', e.message));
     log('정지 완료 (데이터 보존)');
   };
