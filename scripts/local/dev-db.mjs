@@ -86,7 +86,9 @@ async function main() {
   const initOnly = process.argv.includes('--init-only');
   assertSafeDataDir(PG_DIR);
   if (await portInUse(PORT)) {
-    throw new Error(`포트 ${PORT} 이 이미 사용 중입니다. 기존 개발 DB 가 실행 중일 수 있습니다. 중복 인스턴스를 띄우지 않습니다.`);
+    const error = new Error(`포트 ${PORT} 이 이미 사용 중입니다. 기존 개발 DB 가 실행 중일 수 있습니다. 중복 인스턴스를 띄우지 않습니다.`);
+    error.code = 'PORT_IN_USE';
+    throw error;
   }
   const password = readPassword();
   const url = devUrl(password);
@@ -121,6 +123,24 @@ async function main() {
   };
   process.on('SIGINT', () => stop().finally(() => process.exit(0)));
   process.on('SIGTERM', () => stop().finally(() => process.exit(0)));
+  // 서비스 실행기가 stdin 에 'shutdown' 한 줄을 보내면 SIGINT 와 같은 경로로 정상 종료한다.
+  // stdin 이 닫히는 것(end)만으로는 종료하지 않는다.
+  if (process.stdin && !process.stdin.destroyed) {
+    process.stdin.setEncoding('utf8');
+    let buffer = '';
+    process.stdin.on('data', (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line === 'shutdown') {
+          log('정지 요청: stdin shutdown');
+          stop().finally(() => process.exit(0));
+        }
+      }
+    });
+  }
 
   try {
     await ensureDatabase(password);
@@ -142,5 +162,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(`[dev-db] 실패: ${error.message}`);
-  process.exit(1);
+  process.exit(error?.code === 'PORT_IN_USE' ? 5 : 1);
 });

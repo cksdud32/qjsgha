@@ -86,3 +86,38 @@ npm run test:full   # 임시 PostgreSQL 을 띄워 전체 테스트 실행 (168�
 - 운영 DB 에서 스키마를 가져오는 작업(`pg_dump --schema-only`)은 승인 전까지 수행하지 않았습니다.
 - 개발용 시크릿(`DATABASE_URL` 비밀번호, `AGENT_API_TOKEN`, `CRON_SECRET`, 테스트 관리자)은 모두 **로컬 더미 값**입니다. 운영 값이 아닙니다. 값은 `~/qjsgha-local-data/` 에 있습니다.
 - 운영 `.env` 백업은 `~/qjsgha-private-backup/env.operational.bak` 에 있습니다. 이 파일에는 노출된 운영 자격증명이 들어 있으므로, 자격증명 회전 후 삭제하세요 (`SECURITY-prod-credential-exposure.md` 참고).
+
+## 서비스로 실행할 때 (Supervisor 등 외부 실행기)
+
+외부 실행기가 프로세스를 띄우고 정지시키는 경우의 규약입니다. 비밀값은 저장소 밖의 env 파일로만 전달하고, 이 문서나 로그에 값을 적지 않습니다.
+
+### 환경변수 (필수)
+| 이름 | 값 | 설명 |
+|---|---|---|
+| `APP_ENV` | `local` | 로컬 모드 |
+| `HOST` | `127.0.0.1` | 루프백만. `0.0.0.0` 금지 |
+| `PORT` | `3000` | 웹 서버 포트 |
+| `DATABASE_URL` | 로컬 DB 주소 | 저장소 밖 env 파일로만 전달. 값은 기록하지 않음 |
+| `DATABASE_SSL` | `disable` | 로컬 PostgreSQL 은 TLS 가 없음. 빠지면 API 가 500 (`The server does not support SSL connections`) |
+
+선택: `ALLOW_EXTERNAL_FETCH` (기본은 외부 fetch 차단 켜짐).
+
+### 준비 완료 문구
+- 웹 서버(`scripts/local/server.js`): `[local-web] 실행:` 이 나오면 준비 완료.
+- 개발 DB(`scripts/local/dev-db.mjs`): `[dev-db] 실행 중.` 이 나오면 준비 완료.
+
+### 정지
+- 실행기의 stdin 에 `shutdown` 한 줄을 보냅니다. 웹 서버는 진행 중인 요청을 마친 뒤 DB 풀을 닫고, 개발 DB 는 PostgreSQL 을 정상 정지합니다. 두 경우 모두 종료 코드 `0`.
+- stdin 이 닫히는 것만으로는 정지하지 않습니다.
+- `SIGINT` / `SIGTERM` 도 같은 경로로 정지합니다.
+- 강제 종료하면 PostgreSQL 자식 프로세스가 남을 수 있으니, 가능하면 `shutdown` 을 씁니다.
+
+### 종료 코드
+| 코드 | 의미 |
+|---|---|
+| `0` | 정상 정지 |
+| `5` | 포트가 이미 사용 중 (이미 실행 중인 인스턴스가 있음) |
+| `1` | 그 밖의 시작 실패 |
+
+### env 파일 형식
+`KEY=VALUE` 한 줄씩. `#` 으로 시작하는 줄은 주석입니다. 예시 이름은 위 표를 따릅니다.

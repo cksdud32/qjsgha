@@ -17,6 +17,7 @@ import dotenv from 'dotenv';
 import { buildQuery, contentTypeFor, resolveApiRoute, resolveStaticFile } from './router.js';
 import { assertLocalDatabaseUrl, remoteAliasNamesPresent } from '../../lib/localGuard.js';
 import { installNetworkGuard } from './network-guard.js';
+import { pool } from '../../lib/db.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const API_DIR = path.join(ROOT, 'api');
@@ -231,12 +232,63 @@ export async function main() {
   });
   log(`실행: http://${host === '::1' ? '[::1]' : host}:${port}  (APP_ENV=local, 외부 fetch 차단=${process.env.ALLOW_EXTERNAL_FETCH === '1' ? '꺼짐' : '켜짐'})`);
   log('DB 는 DATABASE_URL(로컬)만 사용합니다. 운영 DB 연결 없음.');
+  installShutdown(server);
   return server;
+}
+
+// 정지 요청 처리. stdin 에 'shutdown' 한 줄을 받거나 SIGINT/SIGTERM 을 받으면
+// 새 요청 수락을 멈추고, 진행 중인 요청을 마친 뒤 DB 풀을 닫고 종료 코드 0 으로 끝낸다.
+// stdin 이 닫히는 것(end)만으로는 종료하지 않는다. 서비스로 띄울 때 바로 꺼지지 않게 하려는 것이다.
+export const PORT_IN_USE_EXIT_CODE = 5;
+
+export function installShutdown(server) {
+  let stopping = false;
+  const stop = (reason) => {
+    if (stopping) return;
+    stopping = true;
+    log(`정지 요청: ${reason}`);
+    server.close(async () => {
+      try {
+        await pool.end();
+      } catch (error) {
+        console.error(`[local-web] DB 풀 종료 중 오류: ${error.message}`);
+      }
+      log('정지 완료');
+      process.exit(0);
+    });
+    server.closeIdleConnections?.();
+    // 진행 중인 긴 요청 때문에 영원히 기다리지 않도록 상한을 둔다.
+    setTimeout(() => {
+      log('정지 시간 초과: 남은 연결을 끊고 종료합니다.');
+      server.closeAllConnections?.();
+    }, 10000).unref();
+  };
+
+  process.on('SIGINT', () => stop('SIGINT'));
+  process.on('SIGTERM', () => stop('SIGTERM'));
+
+  if (process.stdin && !process.stdin.destroyed) {
+    process.stdin.setEncoding('utf8');
+    let buffer = '';
+    process.stdin.on('data', (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line === 'shutdown') stop('stdin shutdown');
+      }
+    });
+  }
 }
 
 const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (invokedDirectly) {
   main().catch((error) => {
+    if (error?.code === 'EADDRINUSE') {
+      console.error(`[local-web] 시작 실패: 포트가 이미 사용 중입니다 (${error.message})`);
+      process.exit(PORT_IN_USE_EXIT_CODE);
+    }
     console.error(`[local-web] 시작 실패: ${error.message}`);
     process.exit(1);
   });
