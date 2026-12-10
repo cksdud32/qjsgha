@@ -1,0 +1,27 @@
+-- pending_karaoke 에 TJ 가수명 컬럼(tj_artist) 추가
+--
+-- 0001~0003 과 동일하게 prisma migrate / db push 대신 수동 SQL 로,
+-- 기존 테이블/데이터를 건드리지 않고 추가(additive)로만 적용한다.
+--
+-- 배경:
+--   TJ 노래방 검색 결과에서 지금까지는 곡 번호(tj_number)와 TJ 곡 제목(tj_title)만
+--   수집했다. 동명이곡(예: "19-iku- - Hide and Seek" 와 "TJ 52690 / かくれんぼ / ALIA")
+--   때문에 제목만으로는 오탐이 발생하므로, 관리자가 승인 전에 확인할 수 있도록
+--   TJ 쪽 "가수명" 을 별도 컬럼으로 저장한다.
+--
+-- 주의:
+--   - 기존 곡의 원곡/커버 가수 정보와 절대 섞지 않는다. 이 컬럼은 오직 TJ 검색
+--     결과에 표시된 가수 문자열 그대로만 담는다.
+--   - NULL 허용. 과거에 수집된 대기 항목은 이 값이 없을 수 있고, 외부 수집 봇이
+--     TJ 가수명을 파싱하지 못한 경우에도 NULL 로 들어온다. 소비하는 쪽(api/*.js,
+--     html/ins-admin.html, api/discord-notify.js)은 모두 값이 없을 때 '-' / '—'
+--     로 대체해 표시한다.
+--   - 승인(pending_karaoke -> karaoke_number) 로직은 이 컬럼을 사용하지 않는다.
+--     karaoke_number 스키마는 변경하지 않는다.
+--
+-- 외부 TJ 수집 봇 계약(contract):
+--   pending_karaoke INSERT 시 다음 컬럼에 값을 넣을 수 있다.
+--     track_title, tj_title, tj_artist, tj_number, nat_type, is_cover
+--   tj_artist 는 선택(없으면 생략하거나 NULL).
+
+ALTER TABLE pending_karaoke ADD COLUMN IF NOT EXISTS tj_artist TEXT;
