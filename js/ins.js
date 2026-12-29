@@ -207,136 +207,13 @@ function scrollToNum() {
 
 let lyricsData = {};
 
-/* ── 가사 창이 열려 있는 동안 배경(노래방 목록/페이지) 스크롤 잠금 ──
- * iOS Safari 는 body { overflow:hidden } 만으로는 터치 스크롤을 막지 못하므로
- * position:fixed 로 실제로 고정하고, 닫을 때 원래 스크롤 위치를 복원한다.
- * 가사 영역(.modal-content)의 touchmove 는 건드리지 않아 가사 스크롤은 그대로 동작한다. */
-let bgScrollLocked = false;
-let savedScrollY = 0;
-// 잠금 시 건드리는 body 인라인 스타일. 열기 전 값을 저장했다가 그대로 복원해
-// 다른 기능이 걸어둔 인라인 스타일까지 지우지 않는다.
-const BG_LOCK_PROPS = ['position', 'top', 'left', 'right', 'width', 'overflow', 'paddingRight'];
-let savedBodyStyle = null;
-
-function lockBackgroundScroll() {
-    if (bgScrollLocked) return;
-    savedScrollY = window.scrollY || window.pageYOffset || 0;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-    const body = document.body;
-    savedBodyStyle = {};
-    BG_LOCK_PROPS.forEach(p => { savedBodyStyle[p] = body.style[p]; });
-    body.style.position = 'fixed';
-    body.style.top = `-${savedScrollY}px`;
-    body.style.left = '0';
-    body.style.right = '0';
-    body.style.width = '100%';
-    body.style.overflow = 'hidden';
-    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
-    bgScrollLocked = true;
-}
-
-function unlockBackgroundScroll() {
-    if (!bgScrollLocked) return;
-    const body = document.body;
-    if (savedBodyStyle) {
-        BG_LOCK_PROPS.forEach(p => { body.style[p] = savedBodyStyle[p]; });
-        savedBodyStyle = null;
-    }
-    bgScrollLocked = false;
-    window.scrollTo(0, savedScrollY);
-}
-
-function openLyricsModal(title, content) {
-    const modal = document.getElementById('lyricsModal');
-    document.getElementById('modalTitle').innerText = title;
-    document.getElementById('modalLyrics').innerText = content;
-    modal.style.display = 'block';
-    lockBackgroundScroll();
-
-    // 실제로 스크롤되는 요소는 .modal-content (max-height:85vh; overflow-y:auto).
-    // display:none 은 브라우저마다 스크롤 위치를 남겨두므로 표시·렌더링 후 직접 맨 위로.
-    // 같은 곡을 다시 열든 다른 곡을 열든 항상 맨 위에서 시작.
-    const mc = modal.querySelector('.modal-content');
-    if (mc) {
-        mc.scrollTop = 0;
-        // iOS Safari 는 display 전환 직후 동기 scrollTop 이 무시될 수 있어 다음 프레임에 재적용.
-        requestAnimationFrame(() => { mc.scrollTop = 0; });
-    }
-}
-
-function closeLyricsModal() {
-    document.getElementById('lyricsModal').style.display = 'none';
-    unlockBackgroundScroll();
-}
-
-/* ── 가사 글자 크기: 설정 탭(#popup3)과 가사 팝업이 같은 값을 공유 ──
- * 값(퍼센트)은 :root 의 CSS 변수 --lyrics-font-scale 로만 반영한다.
- *  → 팝업이 열려 있어도 다시 렌더링/스크롤 초기화 없이 즉시 적용된다.
- *  → 팝업을 닫거나 다른 곡을 열어도 CSS 변수는 그대로라 유지된다.
- * localStorage: lyricsFontScale(퍼센트), lyricsFontControlInPopup('enabled'/'disabled'). */
-const LFS = window.LyricsFontScale || {
-    MIN: 80, MAX: 160, STEP: 10, DEFAULT: 100,
-    clamp(n) { return Math.min(this.MAX, Math.max(this.MIN, n)); },
-    parseStored(raw) {
-        const n = Number(raw);
-        return (Number.isInteger(n) && n >= this.MIN && n <= this.MAX && n % this.STEP === 0) ? n : this.DEFAULT;
-    },
-    parseShowControl(raw) { return raw === 'enabled'; },
-};
-const LS_SCALE_KEY = 'lyricsFontScale';
-const LS_SHOWCTL_KEY = 'lyricsFontControlInPopup';
-
-function readLS(k) { try { return localStorage.getItem(k); } catch { return null; } }
-function writeLS(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장 불가 무시 */ } }
-
-let lyricsFontScale = LFS.parseStored(readLS(LS_SCALE_KEY));
-let lyricsCtlInPopup = LFS.parseShowControl(readLS(LS_SHOWCTL_KEY));
-
-function applyLyricsFontScale() {
-    document.documentElement.style.setProperty('--lyrics-font-scale', String(lyricsFontScale / 100));
-    const label = lyricsFontScale + '%';
-    const a = document.getElementById('lyricsSizeValueSettings');
-    const b = document.getElementById('lyricsSizeValuePopup');
-    if (a) a.textContent = label;
-    if (b) b.textContent = label;
-    writeLS(LS_SCALE_KEY, String(lyricsFontScale));
-}
-
-function nudgeLyricsFontScale(dir) {
-    if (dir === 'reset') lyricsFontScale = LFS.DEFAULT;
-    else lyricsFontScale = LFS.clamp(lyricsFontScale + (dir === 'inc' ? LFS.STEP : -LFS.STEP));
-    applyLyricsFontScale();
-}
-
-function setLyricsCtlInPopup(on) {
-    lyricsCtlInPopup = !!on;
-    writeLS(LS_SHOWCTL_KEY, on ? 'enabled' : 'disabled');
-    const ctl = document.getElementById('lyricsSizeCtlPopup');
-    if (ctl) ctl.hidden = !on;
-    const tgl = document.getElementById('lyricsCtlToggle');
-    if (tgl) tgl.textContent = on ? '표시함' : '표시 안 함';
-}
-
-function initLyricsFontControls() {
-    applyLyricsFontScale();
-    setLyricsCtlInPopup(lyricsCtlInPopup);
-
-    // 설정 탭 · 가사 팝업 양쪽의 A-/A+/기본 버튼을 한 번에 위임 처리
-    document.addEventListener('click', (e) => {
-        const sizeBtn = e.target.closest('[data-lyrics-size]');
-        if (sizeBtn) { nudgeLyricsFontScale(sizeBtn.dataset.lyricsSize); return; }
-        if (e.target.closest('#lyricsCtlToggle')) setLyricsCtlInPopup(!lyricsCtlInPopup);
-    });
-}
-// 이 스크립트는 <body> 끝에서 로드되므로 대상 요소가 이미 존재한다. 저장값을 즉시 반영.
-initLyricsFontControls();
-
+// 가사 팝업(열기·닫기·배경 스크롤 잠금·글자 크기)은 공통 모듈 Common/lyricsModal.js 가 담당한다.
 function initLyricsButtons() {
     document.querySelectorAll('.lyrics-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const content = lyricsData[btn.dataset.number] || '가사가 등록되지 않았습니다.';
             const title = btn.closest('li').querySelector('p').innerText;
-            openLyricsModal(title, content);
+            LyricsModal.open({ title, lyrics: content });
         });
     });
 }
@@ -366,40 +243,4 @@ document.addEventListener('DOMContentLoaded', async () => {
             ul.appendChild(li);
         });
     }
-
-    document.getElementById('closeBtn').addEventListener('click', closeLyricsModal);
-
-    // 딤 처리된 바깥 영역:
-    //  - 짧게 탭하면 팝업을 닫는다(기존 동작 유지).
-    //  - 배경을 잡고 드래그하면 팝업을 닫지 않고, 그 스크롤을 가사 영역(.modal-content)에만 전달한다.
-    //    (뒤쪽 노래방 목록/페이지로는 전달하지 않는다.)
-    (function setupBackdropInteraction() {
-        const modal = document.getElementById('lyricsModal');
-        let startY = 0;
-        let onBackdrop = false;   // 이번 터치가 딤 영역에서 시작됐는가
-        let dragged = false;      // 이번 터치가 드래그였는가
-
-        modal.addEventListener('touchstart', (e) => {
-            onBackdrop = (e.target === modal); // .modal-content 안이면 무시(가사 스크롤 그대로)
-            dragged = false;
-            startY = e.touches[0] ? e.touches[0].clientY : 0;
-        }, { passive: true });
-
-        modal.addEventListener('touchmove', (e) => {
-            if (!onBackdrop) return;
-            const y = e.touches[0] ? e.touches[0].clientY : startY;
-            const dy = startY - y;
-            if (Math.abs(dy) > 2) dragged = true;
-            const mc = modal.querySelector('.modal-content');
-            if (mc) mc.scrollTop += dy;      // 스크롤은 가사 영역으로만
-            startY = y;
-            e.preventDefault();              // 배경(목록/페이지)으로 전달 방지
-        }, { passive: false });
-
-        modal.addEventListener('click', (e) => {
-            if (e.target !== e.currentTarget) return; // 가사 영역 클릭은 무시
-            if (dragged) { dragged = false; return; } // 드래그 후 뗀 것은 닫지 않음
-            closeLyricsModal();
-        });
-    })();
 });

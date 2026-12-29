@@ -1,0 +1,177 @@
+/* 가사 전체 팝업 공통 스타일. Common/lyricsModal.js 가 만드는 팝업(#lyricsModal)과
+ * 가사 글자 크기 조절 버튼(.lyrics-size-ctl, 설정 탭에서도 사용)을 꾸민다.
+ * 색은 각 페이지 CSS 의 변수(--card-bg, --background, --border, --text-main, --text-muted, --radius)를 쓴다.
+ * 다크 모드의 팝업 배경·제목·닫기 버튼 색은 Common/Dark.css 에 있다.
+ * 선택자를 #lyricsModal 로 시작해 공통 푸터(html/list/footer.html)의 전역 .close-btn 같은 규칙보다 우선하게 한다. */
+
+#lyricsModal {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.4);
+    backdrop-filter: blur(4px);
+    display: none;
+    z-index: 10000;
+    --modal-pad: 35px;
+}
+
+#lyricsModal .modal-content {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--card-bg);
+    width: 90%;
+    max-width: 600px;
+    max-height: 85vh;
+    padding: var(--modal-pad);
+    border-radius: var(--radius);
+    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+    overflow-y: auto;
+    /* 가사 맨 위·맨 아래에서 계속 스와이프해도 배경으로 스크롤이 전달되지 않도록 */
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* 닫기 줄은 가사를 내려도 팝업 맨 위에 붙어 있다. 팝업 안쪽 여백까지 덮어서 가사가 그 위로 비쳐 보이지 않게 한다. */
+#lyricsModal .close-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: sticky;
+    top: calc(-1 * var(--modal-pad));
+    z-index: 10;
+    margin: calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pad)) 0;
+    padding: var(--modal-pad) var(--modal-pad) 8px;
+    background: var(--card-bg);
+}
+
+#lyricsModal .close-btn {
+    position: static;
+    margin-left: auto; /* 크기 조절 버튼 유무와 상관없이 닫기는 항상 오른쪽 끝 */
+    background: var(--background); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; color: var(--text-main); font-family: inherit; font-size: 0.95rem;
+}
+#lyricsModal .close-btn:hover { background: var(--border); }
+
+#lyricsModal .lyrics-box { line-height: 1.7; font-size: 1.05rem; color: var(--text-muted); }
+#lyricsModal .modal-title { font-weight: 800; margin-top: 10px; margin-bottom: 20px; font-size: 1.6rem; border-bottom: 2px solid var(--border); padding-bottom: 15px; color: var(--text-main); }
+/* 가사 본문에만 크기 배율 적용(제목·닫기는 영향 없음). 기본 1 = 1.05rem. */
+#modalLyrics { white-space: pre-line; font-size: calc(1.05rem * var(--lyrics-font-scale, 1)); }
+
+/* 검색에서 열었을 때 찾은 구절 강조 */
+#modalLyrics mark {
+    background-color: rgba(76, 175, 80, 0.28);
+    color: inherit;
+    border-radius: 4px;
+    padding: 0 3px;
+    font-weight: 700;
+}
+body.dark-mode #modalLyrics mark { background-color: rgba(204, 166, 232, 0.35); }
+
+/* 가사 글자 크기 조절 버튼 (설정 탭 · 가사 팝업 공용) */
+.lyrics-size-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.lyrics-size-ctl[hidden] { display: none; }
+.lyrics-size-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--background);
+    color: var(--text-main);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.lyrics-size-btn:hover { background: var(--border); }
+.lyrics-size-btn:active { transform: translateY(1px); }
+.lyrics-size-btn.lyrics-size-reset {
+    font-size: 0.85rem;
+    font-weight: 600;
+    min-width: 48px;
+}
+.lyrics-size-value {
+    min-width: 3.2em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+/* ── 모바일: 전체 화면 ──
+ * 노래방에서 한 손으로 빠르게 보기 위한 구성. 위 = 제목, 가운데 = 가사(여기만 스크롤), 아래 = 글자 크기 버튼·닫기.
+ * 화면을 넓게 쓰는 만큼 기본 글자를 키워 한 줄에 들어가는 글자 수는 카드일 때와 비슷하게 맞춘다(1.05rem → 1.3rem).
+ * 가사 상자에는 overscroll-behavior 를 주지 않는다: 크롬에서 확대한 화면을 미는 동작까지 막아 팝업 아래가 가려지기 때문.
+ * 배경 페이지는 Common/lyricsModal.js 가 고정해 두므로 따라 움직이지 않는다. */
+@media (max-width: 600px) {
+    #lyricsModal { background: var(--card-bg); backdrop-filter: none; }
+
+    #lyricsModal .modal-content {
+        position: absolute;
+        inset: 0;
+        transform: none;
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        padding: 0;
+        border-radius: 0;
+        box-shadow: none;
+        overflow: hidden;
+        overscroll-behavior: auto;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #lyricsModal .modal-title {
+        order: 1;
+        flex: none;
+        margin: 0;
+        padding: max(12px, env(safe-area-inset-top)) 18px 10px;
+        font-size: 1.05rem;
+        line-height: 1.4;
+        border-bottom: 1px solid var(--border);
+    }
+
+    #lyricsModal .lyrics-box {
+        order: 2;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 16px 18px 32px;
+        line-height: 1.85;
+    }
+
+    #modalLyrics { font-size: calc(1.3rem * var(--lyrics-font-scale, 1)); }
+
+    #lyricsModal .close-wrapper {
+        order: 3;
+        position: static;
+        flex: none;
+        margin: 0;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--border);
+    }
+
+    /* 화면 왼쪽 아래에 항상 떠 있는 메뉴 버튼(html/list/Shor.html, link.html)이 닫기 줄과 가사를 가리므로
+     * 가사가 열려 있는 동안은 숨긴다. 그쪽이 display 를 !important 로 주고 있어 여기서도 !important 가 필요하다. */
+    body.lyrics-modal-open .open-popup,
+    body.lyrics-modal-open .open-popup1 { display: none !important; }
+
+    /* 엄지로 누르기 쉽게 아래 줄 전체를 차지하는 큰 닫기 버튼 */
+    #lyricsModal .close-btn {
+        flex: 1;
+        min-height: 48px;
+        margin-left: 0;
+        font-size: 1.05rem;
+    }
+}

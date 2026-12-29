@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8">
+    <link rel="icon" href="/image/logo.jpg" type="image/jpeg">
+    <title>류현준 가사 검색</title>
+    <link rel="stylesheet" href="../css/ino.css">
+    <link rel="stylesheet" href="../Common/lyricsModal.css">
+    <link rel="stylesheet" href="../Common/Dark.css">
+    <link rel="stylesheet" href="../Common/Common.css">
+</head>
+
+<body>
+    <div id="Shor"></div>
+    <div id="link"></div>
+    <div id="clsa">
+        <div>
+            <a href="#popup3" class="open-popup3">안내 및 설정 보기</a>
+
+            <div id="popup3" class="popup3">
+                <div class="popup-content3">
+                    <input type="radio" id="tab1" name="p-tab" checked style="display:none;">
+                    <input type="radio" id="tab2" name="p-tab" style="display:none;">
+
+                    <div class="popup-tabs">
+                        <label for="tab1" class="tab-btn">📢 안내</label>
+                        <label for="tab2" class="tab-btn">⚙️ 설정</label>
+                    </div>
+
+                    <div class="tab-content1">
+                        <h4 class="popup-heading">검색 방법</h4>
+                        <p>
+                            기억나는 가사 한 구절이나 곡 제목을 2글자 이상 입력하면 됩니다.<br>
+                            검색 결과에는 찾은 구절과 그 위아래 2줄이 함께 표시됩니다.<br>
+                            결과를 누르면 가사 전체를 볼 수 있습니다.
+                        </p>
+                        <h4 class="popup-heading">가사 관련</h4>
+                        <p>
+                            가사에 코멘트, 멘트는 앞에 - 기호를 붙여 표시합니다.<br>
+                            가사는 현준님의 영상을 기준으로 작성되어 일반적인 맞춤법과 일부 표현이 다를 수 있습니다.
+                        </p>
+                    </div>
+
+                    <div class="tab-content2">
+                        <h4 class="popup-heading">사이트 설정</h4>
+                        <div class="setting-row">
+                            <span>화면 모드</span>
+                            <button type="button" onclick="toggleDarkMode()" class="theme-toggle-btn">다크모드 전환</button>
+                        </div>
+                        <div class="setting-row">
+                            <span>가사 글자 크기</span>
+                            <span class="lyrics-size-ctl">
+                                <button type="button" class="lyrics-size-btn" data-lyrics-size="dec" aria-label="가사 글자 작게">A&minus;</button>
+                                <span class="lyrics-size-value" id="lyricsSizeValueSettings" aria-live="polite">100%</span>
+                                <button type="button" class="lyrics-size-btn" data-lyrics-size="inc" aria-label="가사 글자 크게">A&plus;</button>
+                                <button type="button" class="lyrics-size-btn lyrics-size-reset" data-lyrics-size="reset">기본</button>
+                            </span>
+                        </div>
+                        <div class="setting-row">
+                            <span>가사 팝업에 크기 조절 버튼 표시</span>
+                            <button type="button" class="theme-toggle-btn" id="lyricsCtlToggle">표시 안 함</button>
+                        </div>
+                        <div class="setting-row">
+                            <span>가사 볼 때 화면 꺼짐 방지</span>
+                            <button type="button" class="theme-toggle-btn" id="lyricsWakeLockToggle">켜짐</button>
+                        </div>
+                        <div class="setting-row">
+                            <span>가사 화면 탭으로 넘기기</span>
+                            <button type="button" class="theme-toggle-btn" id="lyricsTapScrollToggle">꺼짐</button>
+                        </div>
+                    </div>
+
+                    <a href="#none" class="close3">닫기</a>
+                </div>
+            </div>
+        </div>
+
+        <header>
+            <h1>류현준 가사 검색 공간입니다.</h1>
+            <p>가사 검색으로 노래를 찾을 수 있으며, 다양한 정보를 확인할 수 있습니다.</p>
+        </header>
+
+        <main>
+            <!-- 검색 영역: 결과는 #results 안에 #resultTemplate 형태로 채운다 -->
+            <section class="search-container" aria-label="가사 검색">
+                <label for="searchInput" class="search-label">가사 검색</label>
+                <input type="search" id="searchInput" autocomplete="off" minlength="2"
+                    placeholder="기억나는 가사 한 구절이나 곡 제목을 입력하세요 (2글자 이상)">
+                <p id="searchStatus" class="search-status" aria-live="polite">2글자 이상 입력하면 검색됩니다. 가사 한 구절만 기억나도 곡을 찾을 수 있습니다.</p>
+                <ul id="results"></ul>
+            </section>
+
+            <!-- 전체 곡 목록: #songList 안에 #songTemplate 형태로 채운다 -->
+            <section class="song-section" aria-labelledby="songListTitle">
+                <h3 id="songListTitle">전체 곡 목록 <span id="songCount" class="song-count"></span></h3>
+                <ul id="songList"></ul>
+                <p id="songListEmpty" class="empty-state">곡 목록을 준비 중입니다.</p>
+            </section>
+        </main>
+
+        <!-- 검색 결과 한 건: 곡 제목(+버전) / 찾은 줄과 위아래 2줄 / 전체 보기 안내 -->
+        <template id="resultTemplate">
+            <li class="result-item">
+                <button type="button" class="result-card">
+                    <span class="result-head">
+                        <span class="result-title"></span>
+                        <span class="result-label"></span>
+                    </span>
+                    <span class="result-snippet">
+                        <span class="snippet-line"></span>
+                        <span class="snippet-line"></span>
+                        <span class="snippet-line is-match"></span>
+                        <span class="snippet-line"></span>
+                        <span class="snippet-line"></span>
+                    </span>
+                    <span class="result-more">가사 전체 보기</span>
+                </button>
+            </li>
+        </template>
+
+        <!-- 전체 곡 목록 한 건 -->
+        <template id="songTemplate">
+            <li>
+                <button type="button" class="song-item">
+                    <span class="song-title"></span>
+                    <span class="result-label"></span>
+                </button>
+            </li>
+        </template>
+
+        <!-- 가사 전체 보기 팝업은 Common/lyricsModal.js 가 만든다 -->
+
+        <div class="footer">
+            <div>본 사이트에 게시된 가사는 현준님으로부터 사용 허가를 받아 게재한 것입니다.<br>
+                만약, 문제가 될시 가사는 즉시 삭제 예정입니다.
+            </div>
+        </div>
+    </div>
+    <div id="footer"></div>
+    <script src="../loadHeaderFooter.js"></script>
+    <script src="../js/lyricsFontScale.js"></script>
+    <script src="../Common/lyricsModal.js"></script>
+    <script src="../js/lyricsSearch.js"></script>
+    <script src="../js/ino.js"></script>
+    <script src="../Common/Common.js"></script>
+</body>
+
+</html>
