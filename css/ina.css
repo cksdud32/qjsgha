@@ -321,3 +321,49 @@ header{
     width:180px;
     color:#333;
 }
+
+/* 모바일(600px 이하): 떠 있는 버튼들이 [난이도 선택]/[게임 시작]을 덮지 않게 한다.
+   Dark.css 의 body.dark-mode .login-wrap(고정 위치)보다 우선해야 해서 !important 를 쓴다. */
+@media (max-width: 600px) {
+    .login-wrap {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        line-height: normal !important;
+        background: none !important;
+        border: none !important;
+        text-align: right;
+        padding: 8px 12px 0;
+    }
+
+    .Logina {
+        display: inline-block;
+        width: auto;
+        height: auto;
+        padding: 6px 14px;
+        font-size: 13px;
+        background-color: aquamarine;
+        border: 1px solid black;
+        border-radius: 100px;
+    }
+
+    header {
+        width: auto;
+        height: auto;
+        padding: 16px 14px;
+        border-radius: 24px;
+        word-break: keep-all;
+    }
+
+    /* 시작 영역을 게임 화면 아래 끝이 아니라 가운데에 둔다(아래 끝은 메뉴 버튼 자리). */
+    .sdiff {
+        bottom: auto;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 90%;
+        text-align: center;
+    }
+
+    /* 페이지 맨 아래 내용이 떠 있는 버튼에 가리지 않게 여백을 둔다. */
+    #clsa { padding-bottom: 120px; }
+}

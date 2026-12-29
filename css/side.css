@@ -69,3 +69,36 @@ h1{
 .as ul li p{
     padding: 20px;
 }
+
+/* 모바일(800px 이하): PC 고정 폭(1200px)을 풀고 3단을 세로로 쌓는다. PC 는 그대로다. */
+@media (max-width: 800px) {
+    body { min-width: 0; }
+
+    h1 {
+        height: auto;
+        line-height: 1.4;
+        padding: 14px 12px;
+        font-size: 1.15rem;
+        word-break: keep-all;
+    }
+
+    .as ul {
+        width: 100%;
+        flex-direction: column;
+        gap: 12px;
+        padding: 0 10px 120px; /* 아래 여백: 떠 있는 메뉴 버튼이 마지막 글을 가리지 않게 */
+        box-sizing: border-box;
+    }
+
+    .as ul li {
+        width: 100%;
+        margin: 0;
+        box-sizing: border-box;
+    }
+
+    .as ul li p {
+        padding: 16px;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+    }
+}

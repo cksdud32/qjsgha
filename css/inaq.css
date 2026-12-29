@@ -113,3 +113,20 @@ nav ul li a{
 }
 
 #clsa{min-width: 500px;}
+
+/* 모바일(600px 이하): 고정 최소 폭(500px)을 풀어 좁은 화면에서 오른쪽이 잘리지 않게 한다. */
+@media (max-width: 600px) {
+    #clsa { min-width: 0; }
+
+    header {
+        height: auto;
+        padding: 20px 14px;
+        box-sizing: border-box;
+        border-radius: 24px;
+        word-break: keep-all;
+    }
+
+    header h1 { font-size: 1.5rem; }
+
+    .Common_Rules { box-sizing: border-box; }
+}
